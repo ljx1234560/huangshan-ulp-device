@@ -5,7 +5,7 @@
 /*
  * 姿态帧数据表：RGB565 小端（LV_IMG_CF_TRUE_COLOR），与皮肤主图
  * gen-skin-rgb565.py 同格式，真机直接 blit、不经 JPG 软解码。
- * 共 4 帧；表顺序 = ui_skin_ids x ui_pose_action_t 顺序。
+ * 共 13 帧；表顺序 = ui_skin_ids x ui_pose_action_t 顺序。
  */
 
 #include "lvgl.h"

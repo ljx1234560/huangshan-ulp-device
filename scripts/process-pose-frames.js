@@ -55,8 +55,11 @@ async function main()
     await img.writeAsync(outPath);
     console.log('OK:', outPath);
 
-    /* 帧 1 = 主图字节复制 */
-    if (parseInt(n, 10) === 1)
+    /* 帧 1 = 主图字节复制（仅限以静坐基准帧开场的动作：呼吸/开心跳。
+     * 跳舞/欢呼是连续循环动作，帧 1 有自己的舞姿/预备姿态，
+     * 覆盖为主图会在循环播放中每圈插入一个静止坐姿。） */
+    const BASE_FIRST = { breathe: true, happy: true };
+    if (parseInt(n, 10) === 1 && BASE_FIRST[action])
     {
         const mainImg = path.join(REPO, 'assets', 'skins', `skin_${skin}.jpg`);
         if (fs.existsSync(mainImg))
