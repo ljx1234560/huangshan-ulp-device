@@ -10,6 +10,7 @@ typedef struct
     lv_obj_t *img;
     lv_timer_t *timer;
     const lv_img_dsc_t *const *frames;
+    const uint16_t *durations; /* 每帧停留 ms 表；NULL = 统一 frame_ms */
     const void *base_src;   /* play 时的源，stop/播完恢复 */
     uint16_t frame_ms;
     uint8_t count;
@@ -19,6 +20,22 @@ typedef struct
 } frame_seq_slot_t;
 
 static frame_seq_slot_t g_slots[FRAME_SEQ_SLOTS];
+
+/* 第 index 帧的停留时长：有 durations 表用表值（0 项回退统一时长），无表统一。 */
+static uint16_t slot_frame_ms(const frame_seq_slot_t *slot, uint8_t index)
+{
+    uint16_t ms;
+
+    if (slot->durations != NULL && index < slot->count)
+    {
+        ms = slot->durations[index];
+        if (ms != 0U)
+        {
+            return ms;
+        }
+    }
+    return slot->frame_ms;
+}
 
 /* 调用方常把点击事件绑在舞台容器上（ui_home.c 的 stage），帧源却必须设在
  * lv_img 对象上。这里把容器解析为其直接子对象中第一个 lv_img（只查一层，
@@ -119,6 +136,8 @@ static void frame_tick_cb(lv_timer_t *timer)
         }
     }
     lv_img_set_src(slot->img, slot->frames[slot->index]);
+    /* 缓入缓出节奏：按新帧的停留时长调整下一跳周期。 */
+    lv_timer_set_period(timer, slot_frame_ms(slot, slot->index));
 }
 
 /* LV_EVENT_DELETE：lv_obj 删除时 timer 若不删会指向已释放内存。 */
@@ -138,7 +157,8 @@ void ui_frame_seq_play(lv_obj_t *img, const ui_frame_seq_cfg_t *cfg)
 
     img = resolve_img(img);
     if (img == NULL || cfg == NULL || cfg->frames == NULL ||
-        cfg->count == 0U || cfg->frame_ms == 0U || cfg->loops == 0)
+        cfg->count == 0U || cfg->loops == 0 ||
+        (cfg->frame_ms == 0U && cfg->durations == NULL))
     {
         return;
     }
@@ -154,6 +174,7 @@ void ui_frame_seq_play(lv_obj_t *img, const ui_frame_seq_cfg_t *cfg)
     }
     slot->img = img;
     slot->frames = cfg->frames;
+    slot->durations = cfg->durations;
     slot->count = cfg->count;
     slot->frame_ms = cfg->frame_ms;
     slot->loops_left = (cfg->loops < 0) ? -1 : cfg->loops;
@@ -162,7 +183,8 @@ void ui_frame_seq_play(lv_obj_t *img, const ui_frame_seq_cfg_t *cfg)
     slot->base_src = lv_img_get_src(img);
     lv_img_set_src(img, cfg->frames[0]);
     lv_obj_add_event_cb(img, frame_delete_cb, LV_EVENT_DELETE, NULL);
-    slot->timer = lv_timer_create(frame_tick_cb, cfg->frame_ms, slot);
+    /* 首跳周期 = 帧 0 的停留时长。 */
+    slot->timer = lv_timer_create(frame_tick_cb, slot_frame_ms(slot, 0U), slot);
 }
 
 void ui_frame_seq_stop(lv_obj_t *img)

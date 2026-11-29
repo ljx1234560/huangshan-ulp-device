@@ -5,10 +5,12 @@
  * 姿态帧组查询层：把管线生成的动作帧组暴露给动效模块。
  *
  * 帧组规格（docs/animation-design.md 4.1/第 4 节）：
- *   呼吸 2 帧 / 开心跳 2 帧 / 欢呼 3 帧 / 跳舞 6 帧，
+ *   呼吸 6 帧渐变 / 开心跳 2 帧 / 欢呼 3 帧 / 跳舞 6 帧，
  *   每帧 220x176 RGB565（LV_IMG_CF_TRUE_COLOR，小端），与皮肤主图
  *   gen-skin-rgb565.py 同格式同解码器——真机直接 blit，不经 TJpgDec
  *   软解码，规避 RAW JPG 路径的 EPIC 断言风险（硬件 2026-11-29 复核结论）。
+ *   呼吸 6 帧 = 程序化位移渐变 0→1→2→3→2→1px（make-breathe-frame.js），
+ *   消除两帧硬切的割裂感（11-29 真机反馈）。
  *
  * 数据由 scripts/gen-pose-rgb565.py 从 assets/poses/<skin_id>/ 生成到
  * src/ui/assets/ui_pose_img_data.c/.h；VELAPET_UI_POSE_FRAMES=1 时编译进固件
@@ -45,6 +47,12 @@ typedef enum
 const lv_img_dsc_t *const *ui_pose_frames(uint8_t skin_index,
                                           ui_pose_action_t action,
                                           uint8_t *count);
+
+/* 取某皮肤某动作的每帧停留时长表（count 个 ms 值）；NULL = 用统一时长。
+ * 缓入缓出节奏（落点停长、过渡快），消除均匀硬切的割裂感（11-29 真机反馈）。
+ * 返回表长度 >= ui_pose_frames 的 *count；仅 default 皮肤有节奏表，
+ * 其余皮肤返回 NULL 走统一时长回退。 */
+const uint16_t *ui_pose_durations(uint8_t skin_index, ui_pose_action_t action);
 
 /* 1 = 姿态帧数据已编译进固件；0 = 无帧模式 */
 int ui_pose_frames_ready(void);

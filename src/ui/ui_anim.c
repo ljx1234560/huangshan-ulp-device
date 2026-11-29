@@ -92,9 +92,10 @@ static void fade_ready_cb(lv_anim_t *a)
 
 /* ---------------- 姿态帧分支：帧组就绪时部位动优先于整图变换 ---------------- */
 
-/* 各动作帧时长（ms）：呼吸慢节奏（对齐整图版 3s 周期）、跳舞 ~10FPS、
- * 开心/欢呼帧少稍慢便于感知。注意：呼吸只有 2 帧，ms 是帧停留时间
- * 而非切换频率——高频切换会变成整图抖动（11-29 真机教训）。 */
+/* 各动作统一回退时长（ms）：皮肤无节奏表（ui_pose_durations 返回 NULL）时
+ * 使用。呼吸 6 帧渐变 3s 周期均摊 500ms；跳舞/开心/欢呼与节奏表总量一致。
+ * 注意：ms 是帧停留时间而非切换频率——呼吸若按高频切换会变成整图抖动
+ * （11-29 真机教训）；缓入缓出的逐帧节奏见 ui_pose_frame.c 的 g_durations。 */
 static uint16_t pose_frame_ms(ui_pose_action_t action)
 {
     switch (action)
@@ -104,10 +105,10 @@ static uint16_t pose_frame_ms(ui_pose_action_t action)
     case UI_POSE_HAPPY:
         return 150U; /* 2 帧 x 150ms x 2 轮 = 0.6s，与整图版节奏一致 */
     case UI_POSE_CHEER:
-        return 120U;
+        return 145U;
     case UI_POSE_BREATHE:
     default:
-        return 1500U; /* 2 帧 x 1500ms = 3s 周期，与整图版呼吸一致 */
+        return 500U; /* 6 帧渐变 x 500ms ~= 3s 周期 */
     }
 }
 
@@ -136,6 +137,7 @@ static int pose_play(lv_obj_t *obj, ui_pose_action_t action, int32_t loops,
         return 0;
     }
     cfg.frames = frames;
+    cfg.durations = ui_pose_durations((uint8_t)skin_index, action);
     cfg.count = count;
     cfg.frame_ms = pose_frame_ms(action);
     cfg.loops = loops;
