@@ -54,14 +54,16 @@ static void enable_event_bubble(lv_obj_t *obj)
 
 static void pet_single_cb(lv_obj_t *obj)
 {
+    (void)obj;
     ui_note_event("PET_TAP1");
-    ui_anim_happy(obj);
+    ui_anim_happy(s_pet_avatar);
 }
 
 static void pet_double_cb(lv_obj_t *obj)
 {
+    (void)obj;
     ui_note_event("PET_TAP2");
-    ui_anim_dance(obj);
+    ui_anim_dance(s_pet_avatar);
 }
 
 static const char *skin_display_name(const char *skin)

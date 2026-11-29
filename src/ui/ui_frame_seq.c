@@ -19,6 +19,7 @@ typedef struct
 } frame_seq_slot_t;
 
 static frame_seq_slot_t g_slots[FRAME_SEQ_SLOTS];
+static void frame_delete_cb(lv_event_t *e);
 
 static frame_seq_slot_t *slot_of(const lv_obj_t *img)
 {
@@ -54,6 +55,7 @@ static void slot_finish(frame_seq_slot_t *slot)
     lv_obj_t *img = slot->img;
     void (*done_cb)(lv_obj_t *img) = slot->done_cb;
 
+    lv_obj_remove_event_cb(img, frame_delete_cb);
     lv_timer_del(slot->timer);
     slot->timer = NULL;
     slot->img = NULL;
@@ -103,14 +105,14 @@ static void frame_delete_cb(lv_event_t *e)
     }
 }
 
-void ui_frame_seq_play(lv_obj_t *img, const ui_frame_seq_cfg_t *cfg)
+int ui_frame_seq_play(lv_obj_t *img, const ui_frame_seq_cfg_t *cfg)
 {
     frame_seq_slot_t *slot;
 
     if (img == NULL || cfg == NULL || cfg->frames == NULL ||
         cfg->count == 0U || cfg->frame_ms == 0U || cfg->loops == 0)
     {
-        return;
+        return 0;
     }
     slot = slot_of(img);
     if (slot != NULL)
@@ -120,7 +122,7 @@ void ui_frame_seq_play(lv_obj_t *img, const ui_frame_seq_cfg_t *cfg)
     slot = slot_free();
     if (slot == NULL)
     {
-        return;
+        return 0;
     }
     slot->img = img;
     slot->frames = cfg->frames;
@@ -133,6 +135,7 @@ void ui_frame_seq_play(lv_obj_t *img, const ui_frame_seq_cfg_t *cfg)
     lv_img_set_src(img, cfg->frames[0]);
     lv_obj_add_event_cb(img, frame_delete_cb, LV_EVENT_DELETE, NULL);
     slot->timer = lv_timer_create(frame_tick_cb, cfg->frame_ms, slot);
+    return 1;
 }
 
 void ui_frame_seq_stop(lv_obj_t *img)
@@ -149,7 +152,13 @@ void ui_frame_seq_stop(lv_obj_t *img)
         return;
     }
     lv_obj_remove_event_cb(img, frame_delete_cb);
-    slot_finish(slot);
+    lv_timer_del(slot->timer);
+    slot->timer = NULL;
+    slot->img = NULL;
+    if (slot->base_src != NULL)
+    {
+        lv_img_set_src(img, slot->base_src);
+    }
 }
 
 int ui_frame_seq_active(const lv_obj_t *img)

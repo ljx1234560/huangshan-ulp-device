@@ -1052,3 +1052,22 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 ### Final state and risks
 - The board is running the RGB565 image-enabled build. The user confirmed the home screen now shows the complete yellow electric-mouse illustration. Color accuracy, the other four themes, touch navigation, and frame animation remain unverified.
 - Five watch skins are present, but the new pose frames are still JPG data and disabled in firmware. The HTML demo's richer part-by-part animation does not prove the same motion on the watch.
+## 2026-11-29 - Trial native RGB565 pose frames on the watch
+
+### Goal and scope
+- Check the front-end teammate's three-step pose-frame instructions against the current main branch, then run a bounded hardware trial with a recovery image prepared.
+
+### Findings and changes
+- Commit `72fab56` is already in main. The proposed RAW JPG frame path is incompatible with the image format currently proven on SiFli; `rtconfig.h` is generated. The click callback also passed the stage object rather than the pet image to the frame player.
+- In local branch `fix/pose-rgb565-trial`, converted pose assets to native RGB565, enabled `VELAPET_UI_POSE_FRAMES` via `src/SConscript`, directed pet clicks to the image, and separated cancellation from natural-completion callbacks. Added `docs/pose-frame-hardware-trial-2026-11-29.md` with reproduction and recovery steps.
+
+### Verification
+- Generated four frame entries with two unique RGB565 images; a repeated generation produced identical output. `git diff --check` passed.
+- `scripts/build.ps1 -Jobs 8`: PASS; trial `main.bin` is 2,734,648 bytes, SHA-256 `B9E609087E1B8F2BB9B2F76B5722E4769B4FB008039D1E5E3B3B0C9AFBF478B3`.
+- Independently built stable main `db10486` for recovery: 2,579,160 bytes, SHA-256 `396EE245465750EAA01EC6C8FE2407B3571D16433CEF0228A34BEB14C452F424`.
+- `scripts/flash.ps1 -Port COM8`: trial main and flash table written and verified, bootloader unchanged. Bounded reboot showed UI PASS, LCD ON, BLE advertising PASS, and no EPIC assertion. `ui_status` remained responsive.
+- The user reported visible local pose change after touching the pet. One bounded shell touch injection at `(195,120)` produced `PET_TAP1` and a subsequent `ui_status=PASS`; injection evidence is separate from the user's visual report.
+
+### Final state and risks
+- Board runs the trial image. Only default-skin breathe/happy frames exist; dance/cheer and the other four skins fall back. Frame rate, repeated navigation, long-run stability, and physical double-tap quality remain unverified.
+- The verified trial source and reproduction notes are preserved on `fix/pose-rgb565-trial`; main and origin/main remain at `db10486`. A built recovery image is available in a separate local `pose-recovery-main` worktree.

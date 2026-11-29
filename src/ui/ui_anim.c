@@ -138,8 +138,7 @@ static int pose_play(lv_obj_t *obj, ui_pose_action_t action, int32_t loops,
     cfg.frame_ms = pose_frame_ms(action);
     cfg.loops = loops;
     cfg.done_cb = done_cb;
-    ui_frame_seq_play(obj, &cfg);
-    return 1;
+    return ui_frame_seq_play(obj, &cfg);
 }
 
 /* 帧版动作结束：复位可能的样式残留并重启呼吸（帧模式下呼吸也是帧组）。 */

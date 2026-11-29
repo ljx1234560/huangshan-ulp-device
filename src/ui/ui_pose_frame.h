@@ -8,11 +8,11 @@
  *   呼吸 2 帧 / 开心跳 2 帧 / 欢呼 3 帧 / 跳舞 6 帧，
  *   每帧 220x176 JPG，与主图同源同构图、仅肢体姿态不同。
  *
- * 数据由 scripts/gen-pose-frames.js 从 assets/poses/<skin_id>/ 生成到
- * src/ui/assets/ui_pose_img_data.c/.h；VELAPET_UI_POSE_FRAMES=1 时编译进固件。
+ * 数据由 scripts/gen-pose-frames.js 从 assets/poses/<skin_id>/ 转换为原生
+ * RGB565，生成到 src/ui/assets/ui_pose_img_data.c/.h；编译开关打开时入固件。
  *
- * 解码条件与整帧皮肤图一致（TJpgDec + 图片缓存），真机三条件见
- * ui_skin_image.h 头注；任一不满足请勿打开本开关。
+ * 帧图与皮肤主图使用同一种 LV_IMG_CF_TRUE_COLOR 格式；普通 JPG 字节
+ * 不能标记为 LV_IMG_CF_RAW，否则 SiFli EPIC 会把它送入 EZIP 解码器。
  */
 
 #include "lvgl.h"

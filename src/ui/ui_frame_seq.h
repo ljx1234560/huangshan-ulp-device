@@ -4,8 +4,8 @@
 /*
  * 帧序列播放器：姿态帧组（sprite sheet 的逐帧版）在 LVGL 上的通用轮播。
  *
- * 原理：姿态帧是"与主图同规格、仅肢体姿态不同"的整帧 JPG（无透明通道约束
- * 下的部位动效方案，见 docs/animation-design.md 4.1）。播放 = lv_timer 按
+ * 原理：源素材为与主图同规格的整帧 JPG，入固件前转换为 RGB565。
+ * 播放 = lv_timer 按
  * frame_ms 周期对 lv_img 切换源描述符；帧管"肢体在动"，不再依赖整图位移。
  *
  * 与整身动画的关系：
@@ -36,7 +36,8 @@ typedef struct
 
 /* 开始播放。同对象已在播则先停再播；cfg 非法时静默忽略。
  * 立即显示第 0 帧，之后每 frame_ms 前进一帧。 */
-void ui_frame_seq_play(lv_obj_t *img, const ui_frame_seq_cfg_t *cfg);
+/* 1 = 已启动；0 = 配置无效或播放器槽位不足。 */
+int ui_frame_seq_play(lv_obj_t *img, const ui_frame_seq_cfg_t *cfg);
 
 /* 停止并恢复基础帧；未在播放时为无害空操作。 */
 void ui_frame_seq_stop(lv_obj_t *img);
