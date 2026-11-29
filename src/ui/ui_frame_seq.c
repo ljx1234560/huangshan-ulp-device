@@ -21,7 +21,8 @@ typedef struct
 static frame_seq_slot_t g_slots[FRAME_SEQ_SLOTS];
 
 /* 调用方常把点击事件绑在舞台容器上（ui_home.c 的 stage），帧源却必须设在
- * lv_img 对象上。这里把容器解析为其子树中第一个 lv_img；本身是 img 则原样返回。 */
+ * lv_img 对象上。这里把容器解析为其直接子对象中第一个 lv_img（只查一层，
+ * 不递归）；本身是 img 则原样返回。 */
 static lv_obj_t *resolve_img(lv_obj_t *obj)
 {
     uint32_t i;

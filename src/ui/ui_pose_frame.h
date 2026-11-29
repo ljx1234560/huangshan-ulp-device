@@ -15,7 +15,8 @@
  * （依赖 VELAPET_UI_SKIN_IMAGES=1：帧 1 直接引用主图 dsc）。
  *
  * 帧播放器 ui_frame_seq_play/stop/active 接受舞台容器或 lv_img 对象：
- * 传入容器时自动解析其子树中第一个 lv_img（ui_home.c 点击回调传 stage 的场景）。
+ * 传入容器时自动解析其直接子对象中第一个 lv_img（只查一层，不递归；
+ * ui_home.c 点击回调传 stage 的场景）。
  */
 
 #include "lvgl.h"
