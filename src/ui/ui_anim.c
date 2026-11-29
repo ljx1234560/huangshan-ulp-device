@@ -92,7 +92,9 @@ static void fade_ready_cb(lv_anim_t *a)
 
 /* ---------------- 姿态帧分支：帧组就绪时部位动优先于整图变换 ---------------- */
 
-/* 各动作帧时长（ms）：呼吸 ~8FPS、跳舞 ~10FPS、开心/欢呼帧少稍慢便于感知。 */
+/* 各动作帧时长（ms）：呼吸慢节奏（对齐整图版 3s 周期）、跳舞 ~10FPS、
+ * 开心/欢呼帧少稍慢便于感知。注意：呼吸只有 2 帧，ms 是帧停留时间
+ * 而非切换频率——高频切换会变成整图抖动（11-29 真机教训）。 */
 static uint16_t pose_frame_ms(ui_pose_action_t action)
 {
     switch (action)
@@ -105,7 +107,7 @@ static uint16_t pose_frame_ms(ui_pose_action_t action)
         return 120U;
     case UI_POSE_BREATHE:
     default:
-        return 120U; /* 2 帧 ~= 8FPS，缓慢自然 */
+        return 1500U; /* 2 帧 x 1500ms = 3s 周期，与整图版呼吸一致 */
     }
 }
 

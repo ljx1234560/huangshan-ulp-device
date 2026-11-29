@@ -31,6 +31,36 @@ const OUT_W = 220;
 const OUT_H = 176;
 const JPEG_QUALITY = 90;
 
+/* 明黄角色掩码 bbox（黄色身体+闪电尾；米色背景 R-B 小不会误入）。
+ * step 降采样加速：1024 全图步长 4 足够 bbox 精度。 */
+async function petBBox(img, step)
+{
+    const d = img.bitmap.data;
+    const W = img.bitmap.width;
+    const H = img.bitmap.height;
+    let minX = W, minY = H, maxX = -1, maxY = -1;
+    for (let y = 0; y < H; y += step)
+    {
+        for (let x = 0; x < W; x += step)
+        {
+            const p = (y * W + x) * 4;
+            const R = d[p], G = d[p + 1], B = d[p + 2];
+            if (R > 190 && G > 150 && B < 140 && (R - B) > 80)
+            {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+    }
+    if (maxX < 0)
+    {
+        return null;
+    }
+    return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+}
+
 async function main()
 {
     const [rawPath, skin, action, n] = process.argv.slice(2);
@@ -40,12 +70,34 @@ async function main()
         process.exit(1);
     }
     const img = await Jimp.read(rawPath);
-    /* 中心裁 5:4 */
-    const cropW = Math.min(img.bitmap.width, SRC_SIZE);
+
+    /* 内容感知对齐裁切（11-29 真机反馈：独立裁切导致帧间角色跳位/膨胀）：
+     * 5:4 窗口大小固定（帧间角色尺度一致），垂直位置按该帧角色 bbox 定位——
+     * 使帧角色在成品中的落点与主图基准一致：切帧只有姿态变化、无位置跳动。
+     * 水平全宽不裁；窗口上下限 clamp，bbox 检测失败回退中心裁切。 */
+    const W = img.bitmap.width;
+    const H = img.bitmap.height;
+    const cropW = Math.min(W, SRC_SIZE);
     const cropH = Math.round(cropW * 4 / 5);
-    const cropX = Math.round((img.bitmap.width - cropW) / 2);
-    const cropY = Math.round((img.bitmap.height - cropH) / 2);
-    img.crop(cropX, cropY, cropW, cropH);
+    let cropY = Math.round((H - cropH) / 2);
+    const baseImg = await Jimp.read(path.join(REPO, 'assets', 'skins', `skin_${skin}.jpg`));
+    const baseBox = await petBBox(baseImg, 1);
+    const baseRatio = baseBox ? baseBox.cy / baseImg.bitmap.height : 0.5;
+    const box = await petBBox(img, 4);
+    if (box)
+    {
+        const raw = Math.round(box.cy - baseRatio * cropH);
+        cropY = Math.max(0, Math.min(H - cropH, raw));
+        if (raw !== cropY)
+        {
+            console.log(`WARN: 对齐窗口触界 (期望 ${raw} -> 实际 ${cropY})，角色可能贴边`);
+        }
+    }
+    else
+    {
+        console.log('WARN: 未检出角色 bbox，回退中心裁切');
+    }
+    img.crop(0, cropY, cropW, cropH);
     img.resize(OUT_W, OUT_H);
     img.quality(JPEG_QUALITY);
 
