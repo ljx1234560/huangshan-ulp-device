@@ -20,6 +20,34 @@ typedef struct
 
 static frame_seq_slot_t g_slots[FRAME_SEQ_SLOTS];
 
+/* 调用方常把点击事件绑在舞台容器上（ui_home.c 的 stage），帧源却必须设在
+ * lv_img 对象上。这里把容器解析为其子树中第一个 lv_img；本身是 img 则原样返回。 */
+static lv_obj_t *resolve_img(lv_obj_t *obj)
+{
+    uint32_t i;
+    uint32_t n;
+
+    if (obj == NULL)
+    {
+        return NULL;
+    }
+    if (lv_obj_check_type(obj, &lv_img_class))
+    {
+        return obj;
+    }
+    n = lv_obj_get_child_cnt(obj);
+    for (i = 0U; i < n; ++i)
+    {
+        lv_obj_t *child = lv_obj_get_child(obj, i);
+
+        if (child != NULL && lv_obj_check_type(child, &lv_img_class))
+        {
+            return child;
+        }
+    }
+    return NULL;
+}
+
 static frame_seq_slot_t *slot_of(const lv_obj_t *img)
 {
     unsigned i;
@@ -107,6 +135,7 @@ void ui_frame_seq_play(lv_obj_t *img, const ui_frame_seq_cfg_t *cfg)
 {
     frame_seq_slot_t *slot;
 
+    img = resolve_img(img);
     if (img == NULL || cfg == NULL || cfg->frames == NULL ||
         cfg->count == 0U || cfg->frame_ms == 0U || cfg->loops == 0)
     {
@@ -139,6 +168,7 @@ void ui_frame_seq_stop(lv_obj_t *img)
 {
     frame_seq_slot_t *slot;
 
+    img = resolve_img(img);
     if (img == NULL)
     {
         return;
@@ -156,6 +186,7 @@ int ui_frame_seq_active(const lv_obj_t *img)
 {
     frame_seq_slot_t *slot;
 
+    img = resolve_img((lv_obj_t *)img);
     if (img == NULL)
     {
         return 0;

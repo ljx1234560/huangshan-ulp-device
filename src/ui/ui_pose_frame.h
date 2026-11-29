@@ -6,13 +6,16 @@
  *
  * 帧组规格（docs/animation-design.md 4.1/第 4 节）：
  *   呼吸 2 帧 / 开心跳 2 帧 / 欢呼 3 帧 / 跳舞 6 帧，
- *   每帧 220x176 JPG，与主图同源同构图、仅肢体姿态不同。
+ *   每帧 220x176 RGB565（LV_IMG_CF_TRUE_COLOR，小端），与皮肤主图
+ *   gen-skin-rgb565.py 同格式同解码器——真机直接 blit，不经 TJpgDec
+ *   软解码，规避 RAW JPG 路径的 EPIC 断言风险（硬件 2026-11-29 复核结论）。
  *
- * 数据由 scripts/gen-pose-frames.js 从 assets/poses/<skin_id>/ 生成到
- * src/ui/assets/ui_pose_img_data.c/.h；VELAPET_UI_POSE_FRAMES=1 时编译进固件。
+ * 数据由 scripts/gen-pose-rgb565.py 从 assets/poses/<skin_id>/ 生成到
+ * src/ui/assets/ui_pose_img_data.c/.h；VELAPET_UI_POSE_FRAMES=1 时编译进固件
+ * （依赖 VELAPET_UI_SKIN_IMAGES=1：帧 1 直接引用主图 dsc）。
  *
- * 解码条件与整帧皮肤图一致（TJpgDec + 图片缓存），真机三条件见
- * ui_skin_image.h 头注；任一不满足请勿打开本开关。
+ * 帧播放器 ui_frame_seq_play/stop/active 接受舞台容器或 lv_img 对象：
+ * 传入容器时自动解析其子树中第一个 lv_img（ui_home.c 点击回调传 stage 的场景）。
  */
 
 #include "lvgl.h"
