@@ -1010,3 +1010,25 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 - 软件离线验证完成；本次未调用 DeepSeek 或豆包付费接口，也未新增或提交任何真实密钥。
 - PostgreSQL/Docker 运行验收和新的线上 AI 冒烟测试未在本次提交流程中执行；现有真实联调结论不由本次离线验证替代。
 
+## 2026-11-29 - Merge appearance registry and flash UI build
+
+### Goal and scope
+- Review `origin/member-2/appearance-registry`, merge it into `main`, and flash the resulting firmware to check the watch UI.
+- Preserve the unrelated uncommitted `integration/hardware` and `fix/ui-skin-rgb565` worktrees.
+
+### Decisions and changes
+- Fetched `origin`, fast-forwarded local `main` to `b91ffd4`, then merged `origin/member-2/appearance-registry` without conflicts in an isolated worktree.
+- This branch adds the appearance registry, default-skin pose assets, and a frame player. `VELAPET_UI_POSE_FRAMES` and `VELAPET_UI_SKIN_IMAGES` remain disabled in the default firmware, and the new Chinese display names are documented but not yet changed in `ui_common.c` or `ui_avatar.c`.
+
+### Verification
+- `git diff --cached --check`: PASS.
+- `scripts/doctor.ps1`: PASS in the normal host environment; locked SiFli SDK commit `ce2001468`, board `sf32lb52-lchspi-ulp`, and CH340 `COM8` detected.
+- `scripts/test-unit.ps1`: PASS, core 5, service 6, motion 7 cases.
+- `scripts/build.ps1`: PASS, complete clean target build. `main.bin`: 2,076,608 bytes, SHA-256 `4B9E726A0BFBB9F476CB2DA1BB3556AB87120CF76DD331BB1C8A6F4195C8D4A0`, below the 8 MiB main partition limit.
+- Factory 16 MiB backup SHA-256 `9425D8C0FC25BB8190956D842DE0377B011FF1B5F38DD6239E242220DECAF2C5` matches the recovery record.
+- `scripts/flash.ps1 -Port COM8`: PASS; bootloader unchanged, main written at `0x12020000` and flash table at `0x12000000`, both verified by sftool.
+- Bounded reboot log: `ui init=PASS skin=default level=1`, `ui-test init=PASS resolution=390x450`; LCD CO5300 detected and state reached `ON`. `ui_status` responded over the shell.
+
+### Final state and risks
+- The board runs the new build on COM8. Serial logs support UI startup and LCD initialization; visible pixels, page navigation, touch response, and animation quality still require human observation.
+- Default-skin pose frames are only staged assets until the image and pose build switches and image decode path are validated. The appearance-registry names are not yet reflected in firmware UI text.
