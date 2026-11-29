@@ -163,6 +163,14 @@ void ui_anim_breathe(lv_obj_t *obj)
         return;
     }
     lv_anim_del(obj, NULL);
+    /* The current two demonstration breathe images visibly jump when alternated
+     * at 120 ms. Keep illustrated pets still until aligned idle art is ready. */
+    if (lv_obj_check_type(obj, &lv_img_class))
+    {
+        ui_frame_seq_stop(obj);
+        lv_obj_set_style_translate_y(obj, 0, 0);
+        return;
+    }
     if (pose_play(obj, UI_POSE_BREATHE, -1, NULL))
     {
         return;

@@ -1071,3 +1071,9 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 ### Final state and risks
 - Board runs the trial image. Only default-skin breathe/happy frames exist; dance/cheer and the other four skins fall back. Frame rate, repeated navigation, long-run stability, and physical double-tap quality remain unverified.
 - The verified trial source and reproduction notes are preserved on `fix/pose-rgb565-trial`; main and origin/main remain at `db10486`. A built recovery image is available in a separate local `pose-recovery-main` worktree.
+
+## 2026-11-29 - Stop visible idle jumping in pose trial
+
+- The user reported constant jumping while idle. The default two-frame breathe group alternates every 120 ms, and the demonstration images differ substantially; it is unsuitable as a subtle idle animation.
+- Keep illustrated `lv_img` pets static at idle while retaining the short happy pose animation on tap. The frame assets remain available for later replacement with aligned breathing art.
+- The same idle change was built and flashed in the isolated `member-2/pose-rgb565-fix` review worktree. Boot showed UI PASS, LCD ON, BLE advertising PASS without EPIC assertion; one injected tap reached `PET_TAP1`. The user's visual confirmation of idle stability is pending.
