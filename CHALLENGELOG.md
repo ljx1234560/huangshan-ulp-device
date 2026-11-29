@@ -1052,3 +1052,10 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 ### Final state and risks
 - The board is running the RGB565 image-enabled build. The user confirmed the home screen now shows the complete yellow electric-mouse illustration. Color accuracy, the other four themes, touch navigation, and frame animation remain unverified.
 - Five watch skins are present, but the new pose frames are still JPG data and disabled in firmware. The HTML demo's richer part-by-part animation does not prove the same motion on the watch.
+
+## 2026-11-29 - Preserve the visually accepted 13-frame frontend
+
+- Based on front-end commit `02a649b`, enabled `VELAPET_UI_POSE_FRAMES=1` in `src/SConscript` alongside the existing skin image flag. No animation or UI source was changed.
+- The 13-frame RGB565 generator was deterministic, a full build passed, and the 3,431,768-byte main image had SHA-256 `DFD756EB0D1DCD609717342D696305AB32E42B75C5C6686E20731B119BD83461`.
+- Flash verification and bounded boot/tap diagnostics passed; the user visually accepted idle, single tap, and double tap alignment. Reproduction details are in `docs/verified-frontend-baseline-2026-11-29.md`.
+- A later Wi-Fi test build from a separate worktree omitted both UI image build defines and displayed the geometric avatar. The accepted frontend image remains recoverable from this source branch. Wi-Fi integration has not been verified together with it.
