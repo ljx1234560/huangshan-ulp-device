@@ -4,15 +4,12 @@
 /*
  * 皮肤整帧图片接入层：把 assets/skins 的 JPG 场景图暴露给各页面。
  *
- * 硬件约束（handoff 第 6 节）：解码仅支持 JPG/SJPG，无透明通道，所以
+ * 硬件约束：素材源文件为 JPG，生成时转换成原生 RGB565，无透明通道，所以
  * 宠物形象 = 整帧场景图（背景烘焙在图里），主题只控制界面配色。
  *
- * 真机启用条件（三处同时满足，缺一自动退回几何替身）：
- *   1. 构建系统定义 VELAPET_UI_SKIN_IMAGES=1（rtconfig 的 CPPDEFINES）；
- *   2. lv_conf.h 打开 LV_USE_TJPGD 1 —— LVGL v8 内置 RAW JPEG 软解码器，
- *      直接解码 lv_img_dsc_t 里的 JPG 原始字节，不依赖任何 SDK 解码组件；
- *   3. lv_conf.h 设 LV_IMG_CACHE_DEF_SIZE >= 1（解码帧缓存，220x176 RGB565
- *      约 77 KB/帧，T113 内存充裕）。
+ * 真机启用条件：构建系统定义 VELAPET_UI_SKIN_IMAGES=1，且运行
+ * scripts/gen-skin-images.js 生成 RGB565 数组。SiFli 把 LV_IMG_CF_RAW
+ * 送到 EZIP 硬件；不能把普通 JPG 字节标成 RAW。
  *
  * 演示与单测（PC，无 lv_conf 定制）：保持开关关闭，页面画几何替身。
  */

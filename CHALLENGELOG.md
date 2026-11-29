@@ -1032,3 +1032,23 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 ### Final state and risks
 - The board runs the new build on COM8. Serial logs support UI startup and LCD initialization; visible pixels, page navigation, touch response, and animation quality still require human observation.
 - Default-skin pose frames are only staged assets until the image and pose build switches and image decode path are validated. The appearance-registry names are not yet reflected in firmware UI text.
+## 2026-11-29 - Restore illustrated watch avatars after appearance merge
+
+### Goal and scope
+- Investigate the reported regression from the illustrated yellow electric-mouse avatar and themed skins to the geometric placeholder, and locate the interactive avatar demo.
+
+### Findings and changes
+- The previous `main` build left `VELAPET_UI_SKIN_IMAGES` disabled, so `ui_skin_image_full()` returned `NULL` and the home/avatar pages created the geometric placeholder. All five source JPG skins were still present.
+- Ported the previously board-tested RGB565 conversion from the isolated `fix/ui-skin-rgb565` worktree into `main`: `scripts/gen-skin-images.js`, `scripts/gen-skin-rgb565.py`, `src/SConscript`, `src/ui/assets/ui_skin_img_data.c/.h`, and `src/ui/ui_skin_image.h`. Kept the source JPGs intact and the pose-frame switch disabled pending a compatible frame conversion.
+- Located `docs/动效与形象方案汇报.html`: its inline SVG/CSS/JavaScript demo supports idle motion, single click, double click, and five theme buttons. This browser demonstration is separate from the watch's LVGL implementation. No dedicated guest mode was found in the watch or web source.
+
+### Verification
+- Regenerated the five full and five thumbnail RGB565 assets; the generated C file's SHA-256 remained identical. `git diff --check` passed.
+- `scripts/build.ps1 -Jobs 8`: PASS. `main.bin` is 2,579,160 bytes, SHA-256 `396EE245465750EAA01EC6C8FE2407B3571D16433CEF0228A34BEB14C452F424`, below the 8 MiB partition limit.
+- `scripts/ports.ps1`: COM8 was the only CH340 device. `scripts/flash.ps1 -Port COM8`: main written to `0x12020000`, flash table written to `0x12000000`, both verified; bootloader unchanged.
+- Bounded reboot log: `[ui] init=PASS skin=default`, `[ui-test] init=PASS resolution=390x450`, LCD `ON`, BLE advertising PASS; no EPIC assertion observed. `ui_status` responded.
+- HTML demo's one inline script parsed successfully with Node; all five referenced theme JPG files exist. The browser-use policy blocked opening its local `file:` URL and explicitly forbade an alternate browser route, so no browser interaction was performed.
+
+### Final state and risks
+- The board is running the RGB565 image-enabled build. The user confirmed the home screen now shows the complete yellow electric-mouse illustration. Color accuracy, the other four themes, touch navigation, and frame animation remain unverified.
+- Five watch skins are present, but the new pose frames are still JPG data and disabled in firmware. The HTML demo's richer part-by-part animation does not prove the same motion on the watch.

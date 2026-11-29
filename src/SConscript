@@ -9,6 +9,7 @@ group = DefineGroup(
     'Applications',
     src,
     depend=[''],
+    CPPDEFINES=['VELAPET_UI_SKIN_IMAGES=1'],
     CPPPATH=[cwd, os.path.join(cwd, 'app'), os.path.join(cwd, 'ui'),
              os.path.join(cwd, 'ui', 'assets'),
              os.path.join(cwd, 'services')]
