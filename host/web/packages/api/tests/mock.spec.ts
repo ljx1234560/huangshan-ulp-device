@@ -20,6 +20,16 @@ describe('mock API contracts', () => {
     })
     expect(job.status).toBe('queued')
     expect(job.source).toBe('mock_asset')
+    expect(job.generationMode).toBe('custom_pet')
+    expect(job.reviewStatus).toBe('not_applicable')
+  })
+
+  it('keeps official Fufu identity fixed and marks mock output pending review', async () => {
+    const job = await mockApi.createPetJob({ mode: 'official_fufu', theme: 'classic' })
+    expect(job.input).toMatchObject({ mode: 'official_fufu', theme: 'classic', petId: 'fufu', name: '伏伏' })
+    expect(job.generationMode).toBe('official_fufu')
+    expect(job.reviewStatus).toBe('pending')
+    expect(job.firmwareEligible).toBe(false)
   })
 
   it('passes explicit activity date filters to real API query strings', () => {

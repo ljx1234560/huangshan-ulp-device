@@ -242,3 +242,30 @@ def test_doubao_generated_bytes_still_pass_private_storage_validation(tmp_path):
     assert stored.mime_type == "image/png"
     with pytest.raises(ImageStorageError):
         storage.save("spoofed", b"not a real png", "png")
+
+
+def test_doubao_official_fufu_sends_validated_reference_as_data_uri(tmp_path):
+    reference = tmp_path / "fufu-reference.png"
+    reference.write_bytes(png_bytes())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert body["image"].startswith("data:image/png;base64,")
+        assert base64.b64decode(body["image"].split(",", 1)[1]) == png_bytes()
+        assert "pet_id=fufu" in body["prompt"]
+        assert "#FFD44D" in body["prompt"]
+        return httpx.Response(200, json=valid_response())
+
+    config = settings(image_ai_official_fufu_reference_path=str(reference))
+    provider = DoubaoImageProvider(config, httpx.Client(transport=httpx.MockTransport(handler)))
+    result = provider.generate({"mode": "official_fufu", "theme": "classic", "petId": "fufu", "name": "伏伏"})
+    assert result.image_bytes == png_bytes()
+
+
+def test_doubao_official_fufu_rejects_missing_reference_path_without_http_call(tmp_path):
+    config = settings(image_ai_official_fufu_reference_path=str(tmp_path / "missing.png"))
+    provider = DoubaoImageProvider(config, httpx.Client(transport=httpx.MockTransport(
+        lambda _: pytest.fail("invalid local reference must fail before HTTP"),
+    )))
+    with pytest.raises(ImageAiConfigurationError, match="参考图路径"):
+        provider.generate({"mode": "official_fufu", "theme": "classic", "petId": "fufu", "name": "伏伏"})
