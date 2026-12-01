@@ -3,10 +3,12 @@ import hashlib
 import io
 import os
 import threading
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import Response
 from PIL import Image, ImageOps, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
@@ -16,6 +18,8 @@ from .image_provider import MAX_OUTPUT, SeedreamProviderClient, SeedreamResponse
 from .store import owner_key
 
 MAX_UPLOAD = 5 * 1024 * 1024
+IMAGE_WORKERS = 2
+MAX_WAITING_JOBS = 4
 SIZES = {"avatar": (128, 128), "home": (240, 240), "skin": (160, 160)}
 STYLES = {
     "cartoon": "Q版卡通表宠，保留参考宠物的毛色、耳形和标志特征，单一角色全身居中，浅色纯背景，无文字",
@@ -28,8 +32,23 @@ def seedream_image(cfg: Settings, source: bytes, style: str) -> Image.Image:
 
 
 def image_router(cfg, store, auth, image_client=None):
-    router = APIRouter(dependencies=[Depends(auth)])
-    slots = threading.BoundedSemaphore(2)
+    executor: ThreadPoolExecutor | None = None
+    # Each accepted request reserves a slot until cleanup. Waiting jobs keep
+    # only the bounded original upload, not a decoded image.
+    slots = threading.BoundedSemaphore(IMAGE_WORKERS + MAX_WAITING_JOBS)
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        nonlocal executor
+        pool = ThreadPoolExecutor(max_workers=IMAGE_WORKERS, thread_name_prefix="pet-image")
+        executor = pool
+        try:
+            yield
+        finally:
+            executor = None
+            await run_in_threadpool(pool.shutdown)
+
+    router = APIRouter(dependencies=[Depends(auth)], lifespan=lifespan)
     root = cfg.data_root / "image-jobs"
     root.mkdir(exist_ok=True)
 
@@ -38,13 +57,17 @@ def image_router(cfg, store, auth, image_client=None):
         return {"provider": cfg.image_provider,
                 "generation_enabled": cfg.image_provider == "demo" or cfg.image_generation_enabled,
                 "paid_generation": cfg.image_provider == "seedream",
-                "styles": list(STYLES), "max_upload_bytes": MAX_UPLOAD}
+                "styles": list(STYLES), "max_upload_bytes": MAX_UPLOAD,
+                "max_processing_jobs": IMAGE_WORKERS, "max_waiting_jobs": MAX_WAITING_JOBS}
 
-    def run_job(job, image):
+    def run_job(job, source_bytes):
+        image = None
         try:
             job["status"] = "processing"
             store.update_job(job)
+            image = decode_image(source_bytes)
             folder = root / job["job_id"]
+            folder.mkdir()
             if cfg.image_provider == "seedream":
                 source = io.BytesIO()
                 image.save(source, format="PNG")
@@ -88,51 +111,68 @@ def image_router(cfg, store, auth, image_client=None):
             try:
                 store.update_job(job)
             finally:
-                image.close()
+                if image is not None:
+                    image.close()
                 slots.release()
 
+    async def validate_upload(raw):
+        try:
+            image = await run_in_threadpool(decode_image, raw)
+            image.close()
+        except (ValueError, UnidentifiedImageError, OSError, Image.DecompressionBombError,
+                Image.DecompressionBombWarning) as exc:
+            raise HTTPException(422, detail={"error_code": "IMAGE_INVALID"}) from exc
+
     @router.post("/api/v1/pet-assets/jobs", status_code=202)
-    async def submit(background: BackgroundTasks, file: UploadFile = File(...),
+    async def submit(file: UploadFile = File(...),
                      device_id: str = Form(..., pattern=r"^[A-Za-z0-9_.-]{1,64}$"),
                      style: str = Form("cartoon"),
                      idempotency_key: str = Form(..., min_length=1, max_length=64),
                      x_velapet_token: str | None = Header(None)):
-        if cfg.image_provider == "seedream" and not cfg.image_generation_enabled:
+        try:
+            if cfg.image_provider == "seedream" and not cfg.image_generation_enabled:
+                raise HTTPException(503, detail={"error_code": "IMAGE_GENERATION_DISABLED"})
+            if style not in STYLES:
+                raise HTTPException(422, detail={"error_code": "STYLE_UNSUPPORTED"})
+            raw = await file.read(MAX_UPLOAD + 1)
+        finally:
             await file.close()
-            raise HTTPException(503, detail={"error_code": "IMAGE_GENERATION_DISABLED"})
-        if style not in STYLES:
-            raise HTTPException(422, detail={"error_code": "STYLE_UNSUPPORTED"})
-        raw = await file.read(MAX_UPLOAD + 1)
-        await file.close()
         if len(raw) > MAX_UPLOAD:
             raise HTTPException(413, detail={"error_code": "UPLOAD_TOO_LARGE"})
-        try:
-            image = await run_in_threadpool(decode_image, raw)
-        except (ValueError, UnidentifiedImageError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning):
-            raise HTTPException(422, detail={"error_code": "IMAGE_INVALID"})
+
         owner = owner_key(x_velapet_token, device_id)
         digest = hashlib.sha256(raw + style.encode()).hexdigest()
-        job = {"job_id": uuid4().hex, "status": "queued", "style": style,
-               "provider": cfg.image_provider, "artifacts": [], "error_code": None,
-               "notice": "Demo: upload resized, not AI-generated" if cfg.image_provider == "demo" else "AI-generated image"}
-        if not slots.acquire(blocking=False):
-            image.close()
-            raise HTTPException(429, detail={"error_code": "IMAGE_BUSY"})
         try:
-            job, created = store.create_job(job, owner, idempotency_key, digest)
+            existing = await run_in_threadpool(store.find_job, owner, idempotency_key, digest)
+        except ValueError as exc:
+            # Preserve upload validation before reporting a mismatched idempotency key.
+            await validate_upload(raw)
+            raise HTTPException(409, detail={"error_code": "IDEMPOTENCY_CONFLICT"}) from exc
+        if existing is not None:
+            return existing
+        pool = executor
+        if pool is None:
+            raise HTTPException(503, detail={"error_code": "IMAGE_QUEUE_UNAVAILABLE"})
+        if not slots.acquire(blocking=False):
+            raise HTTPException(429, detail={"error_code": "IMAGE_BUSY"}, headers={"Retry-After": "5"})
+
+        submitted = False
+        try:
+            await validate_upload(raw)
+            new_job = {"job_id": uuid4().hex, "status": "queued", "style": style,
+                       "provider": cfg.image_provider, "artifacts": [], "error_code": None,
+                       "notice": "Demo: upload resized, not AI-generated" if cfg.image_provider == "demo" else "AI-generated image"}
+            try:
+                job, created = await run_in_threadpool(store.create_job, new_job, owner, idempotency_key, digest)
+            except ValueError as exc:
+                raise HTTPException(409, detail={"error_code": "IDEMPOTENCY_CONFLICT"}) from exc
             if created:
-                (root / job["job_id"]).mkdir()
-                background.add_task(run_job, job, image)
-            else:
-                image.close()
+                pool.submit(run_job, job.copy(), raw)
+                submitted = True
+            return job
+        finally:
+            if not submitted:
                 slots.release()
-        except Exception as exc:
-            image.close()
-            slots.release()
-            if isinstance(exc, ValueError):
-                raise HTTPException(409, detail={"error_code": "IDEMPOTENCY_CONFLICT"})
-            raise
-        return job
 
     def owned_job(jid, device_id, token):
         job = store.job(jid, owner_key(token, device_id))

@@ -57,3 +57,11 @@ guarantee of entitlement.
 The default chat provider is now DeepSeek. The desktop prototype also supports
 bounded conversation history and photo jobs (demo or configured Seedream).
 These host features do not prove board networking, storage, fonts, or image decoding.
+
+The wearable image API accepts up to two processing jobs and four waiting jobs
+in one backend process. A new submission returns HTTP 202 and a job ID. Poll
+the job until it succeeds or fails. A repeated idempotency key with the same
+image and style returns the existing job, even when at capacity. New jobs get
+HTTP 429 with Retry-After while the queue is full. Run one server process
+against each data directory. Interrupted jobs are marked failed after a
+restart and are not automatically sent to the provider again.

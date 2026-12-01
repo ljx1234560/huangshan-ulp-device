@@ -40,7 +40,7 @@ class ChatRelayClient:
             headers = {"X-VelaPet-Token": self.token} if self.token else {}
             with httpx.Client(timeout=32, follow_redirects=False, transport=self.transport) as client:
                 with client.stream("POST", self.endpoint, headers=headers,
-                                   json=body.model_dump(mode="json")) as response:
+                                   json=body.model_dump(mode="json", exclude_unset=True)) as response:
                     if not response.is_success:
                         return {**error, "error_code": response.status_code}
                     raw = bytearray()

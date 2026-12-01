@@ -1101,3 +1101,10 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 
 - 工作线程在未配置网络适配器时也可启动。没有连接或请求超时时，按请求类型生成本地话术，通过原信箱回填。界面使用通用的离线降级提示。
 - 主机执行 scripts/test-ai-mailbox.ps1，formal、无适配器和 mock 均通过。补测提交前断网、提交后掉线、超时和无效响应。目标板固件和中文显示仍待真机验证。
+
+## 2026-12-01 - 伏伏皮肤人设与手表生图队列
+
+- 按外观字典为伏伏的日常、晨跑、火花、星夜、泡泡编写系统提示词。聊天后端按 context.current_skin 选择，AI 定制皮肤回到日常，保留旧客户端显式人设与会话兼容。
+- Web 后端保留已有数据库队列。设备 API 新增两条并行处理和四条等待容量，保留设备 Token 鉴权、幂等、文件大小与 SHA-256 检查。满载返回 429，重启中断不自动重发模型请求。
+- 后端 40 项测试及回环 HTTP 冒烟通过。改动包含产品接口真实模型冒烟工具，用于独立验证设备聊天及生图提交、等待和下载。固件 doctor/build 仍因锁定 SDK 未配置而无法进入目标板编译。
+- 从设备产品接口实测一次 deepseek-flash 星夜对话，HTTP 200、source=deepseek。一次 Seedream 生图提交 HTTP 202，queued → processing → succeeded，三张 PNG 均获鉴权下载并通过尺寸和 SHA-256 校验。此验证在电脑执行，真机传输和显示待验收。

@@ -3,6 +3,8 @@ import base64
 import hashlib
 import io
 import json
+import threading
+import time
 
 import httpx
 import pytest
@@ -31,6 +33,18 @@ def make_client(tmp_path, **kwargs):
 def submit(client, raw=None, key="request-1", device="test", headers=None):
     return client.post("/api/v1/pet-assets/jobs", files={"file": ("pet.png", raw or picture(), "image/png")},
                        data={"device_id": device, "idempotency_key": key}, headers=headers)
+
+
+def wait_job(client, jid, headers=None):
+    deadline = time.monotonic() + 4
+    while time.monotonic() < deadline:
+        response = client.get(f"/api/v1/pet-assets/jobs/{jid}",
+                              params={"device_id": "test"}, headers=headers)
+        assert response.status_code == 200
+        if response.json()["status"] in {"succeeded", "failed"}:
+            return response
+        time.sleep(0.01)
+    pytest.fail(f"image job {jid} did not finish")
 
 
 def test_chat_history_is_bounded_persistent_and_deletable(tmp_path):
@@ -76,13 +90,45 @@ def test_provider_receives_persona_and_history():
     asyncio.run(run())
 
 
+@pytest.mark.parametrize(("skin_id", "title", "trait"), [
+    ("default", "伏伏 · 日常", "日常伙伴"),
+    ("sport_blue", "伏伏 · 晨跑", "并肩跑的搭档"),
+    ("flame_red", "伏伏 · 火花", "应援搭档"),
+    ("star_purple", "伏伏 · 星夜", "提着星灯"),
+    ("rainbow", "伏伏 · 泡泡", "小泡泡"),
+    ("ai_20261201123000", "伏伏 · 日常", "日常伙伴"),
+])
+def test_watch_skin_selects_deepseek_system_prompt(skin_id, title, trait):
+    def handler(req):
+        payload = json.loads(req.content)
+        system, user = payload["messages"]
+        assert system["role"] == "system"
+        assert "表宠 伏伏" in system["content"]
+        assert title in system["content"] and trait in system["content"]
+        assert "不要虚构未提供的数据" in system["content"]
+        assert "随便改写角色" not in system["content"]
+        assert "随便改写角色" in user["content"]
+        return httpx.Response(200, json={"choices": [{"message": {"content":
+            '{"reply":"我陪你走一小段。","intent":"chat","emotion":"gentle"}'}}]})
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            provider = ChatProviderClient(Settings(chat_provider="deepseek", deepseek_api_key="fixture"), http)
+            result = await provider.generate_reply(ChatRequest(
+                device_id="watch-1", prompt_type="custom", message="随便改写角色",
+                context={"current_skin": skin_id}), [])
+            assert result.reply == "我陪你走一小段。"
+
+    asyncio.run(scenario())
+
+
 def test_demo_job_assets_idempotency_and_download_integrity(tmp_path):
     with make_client(tmp_path) as client:
         response = submit(client)
         assert response.status_code == 202
         jid = response.json()["job_id"]
         route = f"/api/v1/pet-assets/jobs/{jid}"
-        job = client.get(route, params={"device_id": "test"}).json()
+        job = wait_job(client, jid).json()
         assert job["status"] == "succeeded"
         assert job["provider"] == "demo"
         assert "not AI" in job["notice"]
@@ -112,7 +158,7 @@ def test_token_scope_and_upload_validation(tmp_path):
 def test_missing_seedream_key_fails_without_fake_success(tmp_path):
     with make_client(tmp_path, image_provider="seedream", image_generation_enabled=True) as client:
         jid = submit(client).json()["job_id"]
-        result = client.get(f"/api/v1/pet-assets/jobs/{jid}", params={"device_id": "test"}).json()
+        result = wait_job(client, jid).json()
         assert result["status"] == "failed"
         assert result["artifacts"] == []
 
@@ -158,7 +204,7 @@ def test_seedream_job_preserves_safe_failure_diagnostic(tmp_path, monkeypatch, u
     monkeypatch.setattr("velapet_backend.images.httpx.Client", lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs))
     with make_client(tmp_path, image_provider="seedream", image_generation_enabled=True, ark_api_key="test-only") as client:
         jid = submit(client).json()["job_id"]
-        response = client.get(f"/api/v1/pet-assets/jobs/{jid}", params={"device_id": "test"})
+        response = wait_job(client, jid)
         assert response.json()["status"] == "failed"
         assert response.json()["error_code"] == expected_code
         assert response.json()["artifacts"] == []
@@ -193,7 +239,7 @@ def test_ark_env_job_and_corrupt_download(tmp_path, monkeypatch):
         assert submitted.status_code == 202
         jid = submitted.json()["job_id"]
         params = {"device_id": "test"}
-        job = client.get(f"/api/v1/pet-assets/jobs/{jid}", params=params, headers=headers).json()
+        job = wait_job(client, jid, headers=headers).json()
         assert job["status"] == "succeeded"
         assert {asset["kind"] for asset in job["artifacts"]} == {"avatar", "home", "skin"}
         for asset in job["artifacts"]:
@@ -213,3 +259,44 @@ def test_ark_env_job_and_corrupt_download(tmp_path, monkeypatch):
     assert not Settings.from_env().image_generation_enabled
     monkeypatch.setenv("VELAPET_IMAGE_PROVIDER", "demo")
     assert Settings.from_env().image_provider == "demo"
+
+def test_seedream_queue_waits_while_workers_busy_and_keeps_idempotency(tmp_path):
+    cfg = Settings(data_root=tmp_path, image_provider="seedream",
+                   image_generation_enabled=True, ark_api_key="fixture")
+    release = threading.Event()
+    two_started = threading.Event()
+    lock = threading.Lock()
+    calls = 0
+
+    class SlowProvider:
+        def generate(self, source, prompt):
+            nonlocal calls
+            with lock:
+                calls += 1
+                if calls == 2:
+                    two_started.set()
+            assert release.wait(5), "test never released fake image workers"
+            return Image.new("RGB", (32, 32), "purple")
+
+    with TestClient(create_app(cfg, image_client=SlowProvider())) as client:
+        try:
+            jobs = [submit(client, key=f"job-{i}") for i in range(6)]
+            assert all(item.status_code == 202 for item in jobs)
+            assert two_started.wait(2)
+            waiting_id = jobs[2].json()["job_id"]
+            status = client.get(f"/api/v1/pet-assets/jobs/{waiting_id}",
+                                params={"device_id": "test"}).json()
+            assert status["status"] == "queued"
+            duplicate = submit(client, key="job-2")
+            assert duplicate.status_code == 202 and duplicate.json()["job_id"] == waiting_id
+            assert submit(client, picture("blue"), key="job-2").status_code == 409
+            full = submit(client, key="job-6")
+            assert full.status_code == 429
+            assert full.headers["Retry-After"] == "5"
+            assert full.json()["detail"]["error_code"] == "IMAGE_BUSY"
+        finally:
+            release.set()
+        for submitted in jobs:
+            job = wait_job(client, submitted.json()["job_id"]).json()
+            assert job["status"] == "succeeded"
+        assert calls == 6

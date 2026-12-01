@@ -61,13 +61,28 @@ class Store:
             row = db.execute("SELECT body FROM jobs WHERE id=? AND owner=?", (jid, owner)).fetchone()
         return json.loads(row[0]) if row else None
 
+    @staticmethod
+    def _find_job(db, owner: str, idem: str, digest: str):
+        row = db.execute(
+            "SELECT digest, body FROM jobs WHERE owner=? AND idem=?",
+            (owner, idem),
+        ).fetchone()
+        if row is None:
+            return None
+        if row[0] != digest:
+            raise ValueError("IDEMPOTENCY_CONFLICT")
+        return json.loads(row[1])
+
+    def find_job(self, owner: str, idem: str, digest: str):
+        with self.connect() as db:
+            return self._find_job(db, owner, idem, digest)
+
     def create_job(self, body: dict, owner: str, idem: str, digest: str):
         with self.connect() as db:
-            row = db.execute("SELECT digest, body FROM jobs WHERE owner=? AND idem=?", (owner, idem)).fetchone()
-            if row:
-                if row[0] != digest:
-                    raise ValueError("IDEMPOTENCY_CONFLICT")
-                return json.loads(row[1]), False
+            db.execute("BEGIN IMMEDIATE")
+            existing = self._find_job(db, owner, idem, digest)
+            if existing is not None:
+                return existing, False
             db.execute("INSERT INTO jobs VALUES(?,?,?,?,?)", (body["job_id"], owner, idem, digest, json.dumps(body)))
         return body, True
 
