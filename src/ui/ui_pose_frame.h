@@ -5,12 +5,12 @@
  * 姿态帧组查询层：把管线生成的动作帧组暴露给动效模块。
  *
  * 帧组规格（docs/animation-design.md 4.1/第 4 节）：
- *   呼吸 6 帧渐变 / 开心跳 2 帧 / 欢呼 3 帧 / 跳舞 6 帧，
+ *   呼吸 12 帧亚像素渐变 / 开心跳 2 帧 / 欢呼 3 帧 / 跳舞 6 帧，
  *   每帧 220x176 RGB565（LV_IMG_CF_TRUE_COLOR，小端），与皮肤主图
  *   gen-skin-rgb565.py 同格式同解码器——真机直接 blit，不经 TJpgDec
  *   软解码，规避 RAW JPG 路径的 EPIC 断言风险（硬件 2026-11-29 复核结论）。
- *   呼吸 6 帧 = 程序化位移渐变 0→1→2→3→2→1px（make-breathe-frame.js），
- *   消除两帧硬切的割裂感（11-29 真机反馈）。
+ *   呼吸 12 帧 = 程序化亚像素位移 0→3→0px（0.5px 步进，垂直双线性插值，
+ *   make-breathe-frame.js），相邻最大差 0.5px 无台阶（11-29 割裂感修复）。
  *
  * 数据由 scripts/gen-pose-rgb565.py 从 assets/poses/<skin_id>/ 生成到
  * src/ui/assets/ui_pose_img_data.c/.h；VELAPET_UI_POSE_FRAMES=1 时编译进固件
@@ -39,8 +39,8 @@ typedef enum
     UI_POSE_ACTION_COUNT
 } ui_pose_action_t;
 
-/* 帧表最大帧数 = 跳舞 6 帧 */
-#define UI_POSE_MAX_FRAMES 6U
+/* 帧表最大帧数 = 呼吸 12 帧亚像素渐变（跳舞补间后亦不超过此值） */
+#define UI_POSE_MAX_FRAMES 12U
 
 /* 取某皮肤某动作的帧指针数组；*count 回写帧数。
  * 开关未开 / 素材越界 / 该组合无帧组时返回 NULL（调用方回退整图动画）。 */

@@ -5,7 +5,7 @@
 /*
  * 姿态帧数据表：RGB565 小端（LV_IMG_CF_TRUE_COLOR），与皮肤主图
  * gen-skin-rgb565.py 同格式，真机直接 blit、不经 JPG 软解码。
- * 共 17 帧；表顺序 = ui_skin_ids x ui_pose_action_t 顺序。
+ * 共 23 帧；表顺序 = ui_skin_ids x ui_pose_action_t 顺序。
  */
 
 #include "lvgl.h"
@@ -16,7 +16,7 @@
 
 #define UI_POSE_IMG_SKIN_COUNT 5U
 #define UI_POSE_IMG_ACTION_COUNT 4U
-#define UI_POSE_IMG_MAX_FRAMES 6U
+#define UI_POSE_IMG_MAX_FRAMES 12U
 
 extern const lv_img_dsc_t *const ui_pose_frame_table[UI_POSE_IMG_SKIN_COUNT][UI_POSE_IMG_ACTION_COUNT][UI_POSE_IMG_MAX_FRAMES];
 extern const uint8_t ui_pose_count_table[UI_POSE_IMG_SKIN_COUNT][UI_POSE_IMG_ACTION_COUNT];

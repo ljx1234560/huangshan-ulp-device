@@ -7,11 +7,14 @@
  * 呼吸动作的本质只是"身体轻微上移"，程序化实现：主图角色 bbox 区域整体
  * 上移 dy 像素，区域外背景零改动——帧间差异仅角色位移，零风格漂移。
  *
- * 渐变模式（默认，11-29 割裂感修复）：两帧硬切（正常↔上移3px）每 1.5s 跳变
- * 一次，无中间过渡，真机观感割裂。改为 6 帧渐变序列 0→1→2→3→2→1 px，
- * 配合 ui_pose_durations 每帧停留（吸气快呼气慢，3s 周期），像素级同源、
- * 零漂移。帧 1 = 主图（0px，breathe_1 由 process-pose-frames.js 复制），
- * 本脚本输出 breathe_2..6（1/2/3/2/1 px）。每帧独立从主图出发，不做增量。
+ * 渐变模式（默认，11-29 割裂感修复；同日二阶段升级亚像素）：
+ * 两帧硬切（正常↔上移3px）每 1.5s 跳变一次，无中间过渡，真机观感割裂。
+ * 先改 6 帧整像素渐变，仍余 1px 台阶感；现 12 帧 0.5px 步进正弦序列
+ * （垂直双线性插值），配合 ui_pose_durations 每帧停留（吸气 220ms
+ * 呼气 280ms，3s 周期），像素级同源、零漂移、无台阶。
+ * 帧 1 = 主图（0px，breathe_1 由 process-pose-frames.js 复制），
+ * 本脚本输出 breathe_2..12（0.5,1,1.5,...,3,...,1,0.5 px）。
+ * 每帧独立从主图出发，不做增量。
  *
  * 单帧模式（兼容）：node scripts/make-breathe-frame.js <skin> <dy>
  * 只输出 breathe_2.jpg（位移 dy px）。
@@ -37,9 +40,11 @@ catch (e)
 
 const REPO = path.resolve(__dirname, '..');
 
-/* 渐变呼吸序列：帧 2..6 的上移量（px），帧 1 = 主图 0px。
- * 上升快（吸气）下降慢（呼气），循环衔接 1px→0px 无跳变。 */
-const GRADIENT_DY = [1, 2, 3, 2, 1];
+/* 渐变呼吸序列：帧 2..12 的上移量（px，支持 0.5 步进亚像素），帧 1 = 主图 0px。
+ * 12 帧正弦采样 0→3→0，相邻最大差 0.5px（11-29 割裂感修复二阶段：
+ * 整像素 1px 步进仍有台阶感，半像素双线性插值消除）。
+ * 循环衔接 0.5px→0px 平滑；升程 220ms/帧呼气 280ms/帧共 3s。 */
+const GRADIENT_DY = [0.5, 1, 1.5, 2, 2.5, 3, 2.5, 2, 1.5, 1, 0.5];
 
 /* 明黄角色掩码 bbox（与 process-pose-frames.js 同逻辑） */
 function petBBox(img)
@@ -71,6 +76,8 @@ function petBBox(img)
 }
 
 /* 在副本上生成上移 dy 的帧：区域内容上移，区域外零改动。
+ * dy 支持半像素（0.5 步进）：垂直双线性插值 dst=(1-f)·src(y+n)+f·src(y+n+1)，
+ * 纯亚像素位移无鬼影；整像素时退化为直接位移。
  * 每（帧, 像素）独立取自主图，避免多次位移的误差累积。 */
 async function makeShiftFrame(mainImg, box, dy, outPath)
 {
@@ -83,14 +90,18 @@ async function makeShiftFrame(mainImg, box, dy, outPath)
     const x1 = Math.min(W - 1, box.maxX + 12);
     const y0 = Math.max(0, box.minY - 30);
     const y1 = Math.min(H - 1, box.maxY + 8);
-    if (y1 - y0 + 1 <= dy)
+
+    const whole = Math.floor(dy);
+    const frac = dy - whole;
+    if (y1 - y0 + 1 <= whole + 1)
     {
         console.error(`FAIL: 区域高度不足以位移 ${dy}px`);
         process.exit(1);
     }
 
-    /* 区域内容上移：新(x,y) = 旧(x, y+dy)，y 超出 y1 时取主图(y+dy) 即区域下方背景，
-     * 自然填补底部条带；区域外像素保持主图原样（背景零漂移）。 */
+    /* 区域内容上移：新(x,y) = 旧(x, y+dy)。亚像素时按 y+whole 与 y+whole+1
+     * 两行加权；y 超出 y1 时取主图延伸行，自然填补底部条带；
+     * 区域外像素保持主图原样（背景零漂移）。 */
     const d = img.bitmap.data;
     const region = [];
     for (let y = y0; y <= y1; y++)
@@ -98,9 +109,12 @@ async function makeShiftFrame(mainImg, box, dy, outPath)
         const row = [];
         for (let x = x0; x <= x1; x++)
         {
-            const srcY = y + dy;
-            const p = (Math.min(srcY, H - 1) * W + x) * 4;
-            row.push(d[p], d[p + 1], d[p + 2], d[p + 3]);
+            const pA = (Math.min(y + whole, H - 1) * W + x) * 4;
+            const pB = (Math.min(y + whole + 1, H - 1) * W + x) * 4;
+            for (let c = 0; c < 4; c++)
+            {
+                row.push(d[pA + c] * (1 - frac) + d[pB + c] * frac);
+            }
         }
         region.push(row);
     }
@@ -111,17 +125,17 @@ async function makeShiftFrame(mainImg, box, dy, outPath)
         {
             const p = (y * W + x) * 4;
             const q = (x - x0) * 4;
-            d[p] = row[q];
-            d[p + 1] = row[q + 1];
-            d[p + 2] = row[q + 2];
-            d[p + 3] = row[q + 3];
+            d[p] = Math.round(row[q]);
+            d[p + 1] = Math.round(row[q + 1]);
+            d[p + 2] = Math.round(row[q + 2]);
+            d[p + 3] = Math.round(row[q + 3]);
         }
     }
 
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     img.quality(90);
     await img.writeAsync(outPath);
-    console.log(`OK: ${outPath} (上移 ${dy}px)`);
+    console.log(`OK: ${outPath} (上移 ${dy}px${frac > 0 ? ' 亚像素插值' : ''})`);
 }
 
 async function main()

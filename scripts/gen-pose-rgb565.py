@@ -29,7 +29,7 @@ OUT = ROOT / "src" / "ui" / "assets"
 IDS = ("default", "sport_blue", "flame_red", "star_purple", "rainbow")
 ACTIONS = ("breathe", "happy", "dance", "cheer")
 FULL = (220, 176)
-MAX_FRAMES = 6
+MAX_FRAMES = 12
 
 
 def rgb565_bytes(path: Path, expected: tuple[int, int]) -> bytes:

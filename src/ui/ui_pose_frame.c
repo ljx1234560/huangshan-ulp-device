@@ -19,10 +19,11 @@ int ui_pose_frames_ready(void)
 
 /* 每帧停留时长表（ms）：缓入缓出节奏（11-29 割裂感修复）。
  * 落点帧停长、过渡帧快——均匀硬切让每处帧间突变同等刺眼，
- * 节奏化后动画有"弹性"。呼吸曲线：吸气快（0→3px 共 1.4s）、
- * 呼气慢（3→0px 共 1.6s），3s 周期对齐整图版。
+ * 节奏化后动画有"弹性"。呼吸曲线：吸气快（0→3px 六步共 1.32s）、
+ * 呼气慢（3→0px 六步共 1.68s），3s 周期对齐整图版；12 帧 0.5px
+ * 步进亚像素渐变，相邻最大差 0.5px 无台阶（11-29 二阶段升级）。
  * 表长度必须 >= 各动作帧数（count_table），多余项不会被读取。 */
-static const uint16_t g_dur_default_breathe[] = {500, 450, 450, 500, 550, 550};
+static const uint16_t g_dur_default_breathe[] = {220, 220, 220, 220, 220, 220, 280, 280, 280, 280, 280, 280};
 static const uint16_t g_dur_default_happy[] = {180, 120};
 static const uint16_t g_dur_default_dance[] = {140, 80, 80, 140, 80, 80};
 static const uint16_t g_dur_default_cheer[] = {200, 90, 140};
