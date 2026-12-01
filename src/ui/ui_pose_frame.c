@@ -17,6 +17,42 @@ int ui_pose_frames_ready(void)
 #endif
 }
 
+/* 每帧停留时长表（ms）：缓入缓出节奏（11-29 割裂感修复）。
+ * 落点帧停长、过渡帧快——均匀硬切让每处帧间突变同等刺眼，
+ * 节奏化后动画有"弹性"。呼吸曲线：吸气快（0→3px 共 1.4s）、
+ * 呼气慢（3→0px 共 1.6s），3s 周期对齐整图版。
+ * 表长度必须 >= 各动作帧数（count_table），多余项不会被读取。 */
+static const uint16_t g_dur_default_breathe[] = {500, 450, 450, 500, 550, 550};
+static const uint16_t g_dur_default_happy[] = {180, 120};
+static const uint16_t g_dur_default_dance[] = {140, 80, 80, 140, 80, 80};
+static const uint16_t g_dur_default_cheer[] = {200, 90, 140};
+
+static const uint16_t *const g_durations[UI_SKIN_COUNT][UI_POSE_ACTION_COUNT] = {
+    { /* default */
+        g_dur_default_breathe, g_dur_default_happy,
+        g_dur_default_dance,   g_dur_default_cheer,
+    },
+    { NULL, NULL, NULL, NULL }, /* sport_blue：无帧素材，统一时长回退 */
+    { NULL, NULL, NULL, NULL }, /* flame_red */
+    { NULL, NULL, NULL, NULL }, /* star_purple */
+    { NULL, NULL, NULL, NULL }, /* rainbow */
+};
+
+const uint16_t *ui_pose_durations(uint8_t skin_index, ui_pose_action_t action)
+{
+#if VELAPET_UI_POSE_FRAMES
+    if (skin_index >= UI_SKIN_COUNT || (unsigned)action >= UI_POSE_ACTION_COUNT)
+    {
+        return NULL;
+    }
+    return g_durations[skin_index][action];
+#else
+    (void)skin_index;
+    (void)action;
+    return NULL;
+#endif
+}
+
 const lv_img_dsc_t *const *ui_pose_frames(uint8_t skin_index,
                                           ui_pose_action_t action,
                                           uint8_t *count)

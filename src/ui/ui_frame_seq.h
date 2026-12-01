@@ -28,14 +28,18 @@ extern "C" {
 typedef struct
 {
     const lv_img_dsc_t *const *frames; /* 帧指针数组（前 count 个必须有效） */
+    const uint16_t *durations;         /* 每帧停留 ms 表（count 个）；NULL = 统一 frame_ms。
+                                        * 用于缓入缓出节奏（落点停长、过渡快），消除
+                                        * 均匀硬切的割裂感（11-29 真机反馈）。 */
     uint8_t count;                     /* 帧数 1..255 */
-    uint16_t frame_ms;                 /* 每帧时长：8-12 FPS 建议 83~125ms */
+    uint16_t frame_ms;                 /* durations 为 NULL 时的统一时长：8-12 FPS 建议 83~125ms */
     int32_t loops;                     /* 播放轮数；-1 = 无限循环（呼吸） */
     void (*done_cb)(lv_obj_t *img);    /* 有限轮播结束回调（可 NULL） */
 } ui_frame_seq_cfg_t;
 
-/* 开始播放。同对象已在播则先停再播；cfg 非法时静默忽略。
- * 立即显示第 0 帧，之后每 frame_ms 前进一帧。 */
+/* 开始播放。同对象已在播则先停再播；cfg 非法时静默忽略（frames/count/时长
+ * 任一缺失即非法：frame_ms=0 且无 durations 视为非法）。
+ * 立即显示第 0 帧并按其停留时长计时，之后逐帧前进。 */
 void ui_frame_seq_play(lv_obj_t *img, const ui_frame_seq_cfg_t *cfg);
 
 /* 停止并恢复基础帧；未在播放时为无害空操作。 */
