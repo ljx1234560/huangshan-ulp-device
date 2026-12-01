@@ -5,12 +5,14 @@
  * 姿态帧组查询层：把管线生成的动作帧组暴露给动效模块。
  *
  * 帧组规格（docs/animation-design.md 4.1/第 4 节）：
- *   呼吸 12 帧亚像素渐变 / 开心跳 2 帧 / 欢呼 3 帧 / 跳舞 6 帧，
+ *   呼吸 12 帧亚像素渐变 / 开心跳 2 帧 / 欢呼 3 帧 / 跳舞 12 帧（6 关键+6 补间），
  *   每帧 220x176 RGB565（LV_IMG_CF_TRUE_COLOR，小端），与皮肤主图
  *   gen-skin-rgb565.py 同格式同解码器——真机直接 blit，不经 TJpgDec
  *   软解码，规避 RAW JPG 路径的 EPIC 断言风险（硬件 2026-11-29 复核结论）。
  *   呼吸 12 帧 = 程序化亚像素位移 0→3→0px（0.5px 步进，垂直双线性插值，
  *   make-breathe-frame.js），相邻最大差 0.5px 无台阶（11-29 割裂感修复）。
+ *   跳舞 12 帧 = AI 关键帧 + 程序化 blend 补间（make-dance-tweens.js），
+ *   相邻差从 24~39% 降至两段 ~15-20%，快速切换下补间帧呈运动模糊（smear）。
  *
  * 数据由 scripts/gen-pose-rgb565.py 从 assets/poses/<skin_id>/ 生成到
  * src/ui/assets/ui_pose_img_data.c/.h；VELAPET_UI_POSE_FRAMES=1 时编译进固件

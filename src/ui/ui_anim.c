@@ -102,7 +102,7 @@ static uint16_t pose_frame_ms(ui_pose_action_t action)
     switch (action)
     {
     case UI_POSE_DANCE:
-        return 100U; /* 6 帧 x 100ms x 4 轮 ~= 2.4s */
+        return 60U; /* 12 帧 x 60ms x 3 圈 ~= 2.16s（节奏表 80/40 均摊 60） */
     case UI_POSE_HAPPY:
         return 150U; /* 2 帧 x 150ms x 2 轮 = 0.6s，与整图版节奏一致 */
     case UI_POSE_CHEER:
@@ -234,7 +234,7 @@ void ui_anim_dance(lv_obj_t *obj)
     }
     lv_anim_del(obj, NULL);
     ui_frame_seq_stop(obj);
-    if (pose_play(obj, UI_POSE_DANCE, 4, pose_done_restart_breathe))
+    if (pose_play(obj, UI_POSE_DANCE, 3, pose_done_restart_breathe)) /* 12 帧 720ms/圈 x 3 ~= 2.16s */
     {
         return;
     }

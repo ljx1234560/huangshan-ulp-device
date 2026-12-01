@@ -49,7 +49,7 @@ function simulate(cfg) {
 const DUR = {
     breathe: [220, 220, 220, 220, 220, 220, 280, 280, 280, 280, 280, 280],
     happy:   [180, 120],
-    dance:   [140, 80, 80, 140, 80, 80],
+    dance:   [80, 40, 80, 40, 80, 40, 80, 40, 80, 40, 80, 40],
     cheer:   [200, 90, 140],
 };
 
@@ -78,9 +78,9 @@ console.log('节奏回退：');
 
 console.log('动作总时长（真机节奏预算）：');
 {
-    const dance = simulate({ frames: Array(6), durations: DUR.dance, count: 6, frameMs: 100, loops: 4 });
-    ok(dance.total === 2400, `跳舞 4 轮 = ${dance.total}ms（2.4s）`);
-    ok(dance.frames.length === 24, `跳舞显示 ${dance.frames.length} 帧次`);
+    const dance = simulate({ frames: Array(12), durations: DUR.dance, count: 12, frameMs: 60, loops: 3 });
+    ok(dance.total === 2160, `跳舞 3 圈 = ${dance.total}ms（2.16s）`);
+    ok(dance.frames.length === 36, `跳舞显示 ${dance.frames.length} 帧次`);
     const happy = simulate({ frames: Array(2), durations: DUR.happy, count: 2, frameMs: 150, loops: 2 });
     ok(happy.total === 600, `开心 2 轮 = ${happy.total}ms`);
     const cheer = simulate({ frames: Array(3), durations: DUR.cheer, count: 3, frameMs: 145, loops: 3 });
@@ -93,7 +93,7 @@ console.log('素材与帧表一致性：');
     /* breathe/happy 帧 1 = 主图 dsc 复用（BASE_FIRST），无独立数据是预期；
      * dance/cheer 帧 1 有独立数据（循环动作不以静坐开场）。 */
     const BASE_FIRST = { breathe: true, happy: true };
-    for (const [action, n] of [['breathe', 12], ['happy', 2], ['dance', 6], ['cheer', 3]]) {
+    for (const [action, n] of [['breathe', 12], ['happy', 2], ['dance', 12], ['cheer', 3]]) {
         const from = BASE_FIRST[action] ? 2 : 1;
         for (let i = from; i <= n; i++) {
             ok(gen.includes(`ui_pose_default_${action}_${i}`),

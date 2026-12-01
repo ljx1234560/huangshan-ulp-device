@@ -25,7 +25,10 @@ int ui_pose_frames_ready(void)
  * 表长度必须 >= 各动作帧数（count_table），多余项不会被读取。 */
 static const uint16_t g_dur_default_breathe[] = {220, 220, 220, 220, 220, 220, 280, 280, 280, 280, 280, 280};
 static const uint16_t g_dur_default_happy[] = {180, 120};
-static const uint16_t g_dur_default_dance[] = {140, 80, 80, 140, 80, 80};
+/* 跳舞 12 帧 = 6 关键帧 + 6 补间帧（make-dance-tweens.js 环形闭合）：
+ * K 80ms 关键姿态停留 / T 40ms 快速带过（半透明叠加=运动模糊），
+ * 720ms/圈 x 3 圈 ~= 2.16s。 */
+static const uint16_t g_dur_default_dance[] = {80, 40, 80, 40, 80, 40, 80, 40, 80, 40, 80, 40};
 static const uint16_t g_dur_default_cheer[] = {200, 90, 140};
 
 static const uint16_t *const g_durations[UI_SKIN_COUNT][UI_POSE_ACTION_COUNT] = {
