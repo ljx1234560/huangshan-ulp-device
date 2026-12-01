@@ -1059,3 +1059,9 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 - The 13-frame RGB565 generator was deterministic, a full build passed, and the 3,431,768-byte main image had SHA-256 `DFD756EB0D1DCD609717342D696305AB32E42B75C5C6686E20731B119BD83461`.
 - Flash verification and bounded boot/tap diagnostics passed; the user visually accepted idle, single tap, and double tap alignment. Reproduction details are in `docs/verified-frontend-baseline-2026-11-29.md`.
 - A later Wi-Fi test build from a separate worktree omitted both UI image build defines and displayed the geometric avatar. The accepted frontend image remains recoverable from this source branch. Wi-Fi integration has not been verified together with it.
+
+## 2026-12-01 - Verify six-frame breathing and merge frontend update
+
+- Reviewed front-end commit `335cbdb` against `02a649b`. It adds five gradual breathing images, a six-frame 3 s cycle, and per-frame timing tables for actions. Generated 17 RGB565 frames without changing the checked-in data; the supplied duration checks passed 33/33.
+- Built with both skin and pose flags: trial `main.bin` 3,741,824 bytes, SHA-256 `FC23EC43F4015196D28136A45BDE5FFABA3F63FAB5050D39EC5482A73EBCE539`; the merged worktree rebuild produced the same size and SHA-256 `AEFC990F69537FDB192A913444568F7DDC7C2258AD5617B4AD128157C6E6F6D2`. COM8 trial flash verification passed; bounded boot showed UI PASS, LCD ON, BLE advertising PASS and no EPIC assertion. One injected tap gave `PET_TAP1` and `ui_status=PASS`.
+- The user observed smooth idle breathing and acceptable double-tap dancing without cropping. Merged the front-end commit into a new verified baseline, preserving the previous `02a649b` branch for recovery. Main and Wi-Fi integration were not changed.

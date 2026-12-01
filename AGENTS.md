@@ -169,6 +169,12 @@ python -m venv test-results\ai-backend-venv-host
 
 实时模型请求会消耗额度，只能在本地合同测试通过、密钥安全且任务确实需要时执行；不得在日志中打印密钥。
 
+### 已验收前端基线（2026-12-01）
+
+- 暂定使用 `integration/verified-frontend-335cbdb` 作为手表前端基线；它合入组员二的 `member-2/pose-rgb565-fix` 提交 `335cbdb`。真机验收与恢复步骤见 `docs/verified-frontend-baseline-2026-12-01.md`。
+- 构建须保留 `VELAPET_UI_SKIN_IMAGES=1`、`VELAPET_UI_POSE_FRAMES=1`；当前在 `src/SConscript` 定义。素材更新后重跑 `python scripts/gen-pose-rgb565.py`，确认默认皮肤 17 帧参与编译。
+- Wi-Fi、BLE、传感器等功能须以本基线集成后再构建；烧录前核对源码、编译开关与镜像。临时单功能镜像会替换界面，测试结束后恢复本基线并目视验证。与 Wi-Fi 同时运行仍需另行集成验证。
+
 ### 串口、烧录与日志
 
 ```powershell
