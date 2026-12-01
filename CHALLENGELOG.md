@@ -1096,3 +1096,8 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 - 当前电脑没有配置锁定 SiFli SDK，完整固件构建受阻。本次未操作开发板或调用付费模型。
 
 - 本次复测：后端 33 项、BLE relay 24 项、C 信箱 formal/mock、core 5/service 6/motion 7 例均通过，HTTP smoke 的 auth/fallback/relay PASS。完整 build.ps1 因 SIFLI_SDK_ROOT 未配置停止。
+
+## 2026-12-01 - 手表聊天离线回复
+
+- 工作线程在未配置网络适配器时也可启动。没有连接或请求超时时，按请求类型生成本地话术，通过原信箱回填。界面使用通用的离线降级提示。
+- 主机执行 scripts/test-ai-mailbox.ps1，formal、无适配器和 mock 均通过。补测提交前断网、提交后掉线、超时和无效响应。目标板固件和中文显示仍待真机验证。

@@ -17,5 +17,10 @@ try {
         & $exe
         if ($LASTEXITCODE -ne 0) { throw "Mailbox test failed in $mode mode." }
         Write-Host "AI_MAILBOX $mode PASS"
+        if ($mode -eq 'formal') {
+            & $exe offline
+            if ($LASTEXITCODE -ne 0) { throw 'Mailbox test failed without a network adapter.' }
+            Write-Host 'AI_MAILBOX no adapter PASS'
+        }
     }
 } finally { Pop-Location }

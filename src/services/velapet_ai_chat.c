@@ -5,6 +5,20 @@
 
 #ifndef VELAPET_UI_AI_MOCK
 static const vp_net_chat_adapter_t *s_adapter;
+static int s_worker_started;
+
+static const char *const s_offline_reply[UI_AI_KIND_COUNT] = {
+    "你好呀，我在这儿陪你。",
+    "慢慢来，今天也值得加油。",
+    "打开任务页，就能看看今天还有什么可以做。",
+    "完成任务能积累经验，主页可以查看升级进度。",
+    "我现在离线，还不能回答这个问题。联网后再聊吧。"
+};
+
+int velapet_ai_chat_available(void)
+{
+    return s_worker_started;
+}
 static uint32_t s_snapshot_id;
 static velapet_snapshot_t s_snapshot;
 
@@ -50,7 +64,14 @@ int velapet_ai_chat_work_once(void)
          reply.reply[0] == '\0' || memchr(reply.reply, '\0', sizeof(reply.reply)) == NULL))
         status = VP_NET_CHAT_REPLY_INVALID;
 
-    if (status != 0)
+    if (status == VP_NET_CHAT_REPLY_OFFLINE || status == VP_NET_CHAT_REPLY_TIMEOUT)
+    {
+        memset(&reply, 0, sizeof(reply));
+        reply.source = UI_AI_SOURCE_LOCAL_FALLBACK;
+        const char *message = s_offline_reply[req.kind];
+        memcpy(reply.reply, message, strlen(message) + 1U);
+    }
+    else if (status != 0)
     {
         memset(&reply, 0, sizeof(reply));
         reply.source = UI_AI_SOURCE_ERROR;
@@ -75,10 +96,10 @@ static void chat_worker(void *unused)
 int velapet_ai_chat_init(const vp_net_chat_adapter_t *adapter)
 {
     rt_thread_t worker;
-    if (!adapter || !adapter->ready || !adapter->exchange)
-        return 0; /* No link configured; keep the offline UI usable. */
-    if (s_adapter)
+    if (s_worker_started)
         return 0;
+    if (adapter && (!adapter->ready || !adapter->exchange))
+        return -1;
     worker = rt_thread_create("vp_chat", chat_worker, RT_NULL, 4096, 24, 10);
     if (worker == RT_NULL)
         return -1;
@@ -89,6 +110,7 @@ int velapet_ai_chat_init(const vp_net_chat_adapter_t *adapter)
         rt_thread_delete(worker);
         return -1;
     }
+    s_worker_started = 1;
     return 0;
 }
 #else

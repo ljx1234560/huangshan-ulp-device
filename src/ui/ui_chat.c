@@ -198,7 +198,7 @@ static void handle_result(const ui_ai_result_t *res)
     add_bubble(0, buf);
     if (res->source == UI_AI_SOURCE_LOCAL_FALLBACK)
     {
-        add_system_line("以上为后端离线降级回复");
+        add_system_line("以上为离线降级回复");
     }
 }
 
@@ -374,7 +374,7 @@ void ui_chat_create(void)
     }
     else
     {
-        lv_label_set_text(s_mode_label, "AI 服务未接入（提交后为本地提示）");
+        lv_label_set_text(s_mode_label, "离线时使用本地回复");
     }
     lv_obj_set_style_text_font(s_mode_label, ui_font_body(), 0);
     lv_obj_set_style_text_color(s_mode_label, lv_color_hex(0x9A93A8), 0);

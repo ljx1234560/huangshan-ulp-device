@@ -52,7 +52,7 @@ ui_ai_submit_t ui_ai_submit(ui_ai_kind_t kind, const char *utf8_text)
     ui_ai_submit_t result = UI_AI_SUBMIT_OK;
     size_t bytes;
 #ifndef VELAPET_UI_AI_MOCK
-    int online;
+    int available;
     const velapet_snapshot_t *context;
 #endif
 
@@ -77,9 +77,9 @@ ui_ai_submit_t ui_ai_submit(ui_ai_kind_t kind, const char *utf8_text)
     }
 
 #ifndef VELAPET_UI_AI_MOCK
-    online = velapet_ai_chat_ready();
+    available = velapet_ai_chat_available();
     /* App snapshot belongs to the LVGL/main thread. Capture it before handing off. */
-    context = online ? velapet_service_snapshot() : NULL;
+    context = available ? velapet_service_snapshot() : NULL;
 #endif
     UI_AI_LOCK();
     if (s_next_request_id == 0U)
@@ -100,7 +100,7 @@ ui_ai_submit_t ui_ai_submit(ui_ai_kind_t kind, const char *utf8_text)
     {
         result = UI_AI_SUBMIT_BUSY;
     }
-    else if (!online || context == NULL)
+    else if (!available || context == NULL)
     {
         result = UI_AI_SUBMIT_OFFLINE;
     }

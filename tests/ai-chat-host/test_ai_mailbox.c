@@ -53,10 +53,12 @@ static int exchange(const ui_ai_request_t *req, const velapet_snapshot_t *ctx,
 }
 #endif
 
-int main(void)
+int main(int argc, char **argv)
 {
     ui_ai_result_t reply;
 #ifdef VELAPET_UI_AI_MOCK
+    (void)argc;
+    (void)argv;
     assert(ui_ai_mode() == 1);
     for (int kind = UI_AI_KIND_GREETING; kind <= UI_AI_KIND_CUSTOM; ++kind)
     {
@@ -73,6 +75,18 @@ int main(void)
 #else
     const vp_net_chat_adapter_t adapter = {ready, exchange};
     assert(ui_ai_submit(UI_AI_KIND_GREETING, NULL) == UI_AI_SUBMIT_OFFLINE);
+    if (argc == 2 && strcmp(argv[1], "offline") == 0)
+    {
+        assert(velapet_ai_chat_init(NULL) == 0);
+        assert(ui_ai_mode() == 0);
+        assert(ui_ai_submit(UI_AI_KIND_CUSTOM, "Custom hello") == UI_AI_SUBMIT_OK);
+        assert(velapet_ai_chat_work_once());
+        assert(ui_ai_poll_result(&reply));
+        assert(reply.source == UI_AI_SOURCE_LOCAL_FALLBACK);
+        assert(reply.request_id != 0U && reply.reply[0] && calls == 0U);
+        assert(depth == 0);
+        return 0;
+    }
     assert(velapet_ai_chat_init(&adapter) == 0);
     assert(ui_ai_mode() == 2);
     for (int kind = UI_AI_KIND_GREETING; kind <= UI_AI_KIND_CUSTOM; ++kind)
@@ -99,7 +113,7 @@ int main(void)
     exchange_status = VP_NET_CHAT_REPLY_TIMEOUT;
     assert(velapet_ai_chat_work_once());
     assert(ui_ai_poll_result(&reply));
-    assert(reply.source == UI_AI_SOURCE_ERROR && reply.error_code == VP_NET_CHAT_REPLY_TIMEOUT);
+    assert(reply.source == UI_AI_SOURCE_LOCAL_FALLBACK && reply.reply[0]);
     exchange_status = 0;
     assert(ui_ai_submit(expected_kind, NULL) == UI_AI_SUBMIT_OK);
     assert(velapet_ai_chat_work_once());
@@ -110,9 +124,20 @@ int main(void)
     link_up = 0;
     assert(velapet_ai_chat_work_once());
     assert(ui_ai_poll_result(&reply));
-    assert(reply.source == UI_AI_SOURCE_ERROR && reply.error_code == VP_NET_CHAT_REPLY_OFFLINE);
-    assert(ui_ai_submit(expected_kind, NULL) == UI_AI_SUBMIT_OFFLINE);
+    assert(reply.source == UI_AI_SOURCE_LOCAL_FALLBACK && reply.reply[0]);
+    assert(ui_ai_submit(expected_kind, NULL) == UI_AI_SUBMIT_OK);
+    assert(velapet_ai_chat_work_once());
+    assert(ui_ai_poll_result(&reply));
+    assert(reply.source == UI_AI_SOURCE_LOCAL_FALLBACK && reply.reply[0]);
     assert(calls == 8U);
+
+    link_up = 1;
+    exchange_status = VP_NET_CHAT_REPLY_INVALID;
+    assert(ui_ai_submit(expected_kind, NULL) == UI_AI_SUBMIT_OK);
+    assert(velapet_ai_chat_work_once());
+    assert(ui_ai_poll_result(&reply));
+    assert(reply.source == UI_AI_SOURCE_ERROR && reply.error_code == VP_NET_CHAT_REPLY_INVALID);
+    assert(calls == 9U);
 #endif
     assert(depth == 0);
     return 0;
