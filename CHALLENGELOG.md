@@ -1065,3 +1065,38 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 - Reviewed front-end commit `335cbdb` against `02a649b`. It adds five gradual breathing images, a six-frame 3 s cycle, and per-frame timing tables for actions. Generated 17 RGB565 frames without changing the checked-in data; the supplied duration checks passed 33/33.
 - Built with both skin and pose flags: trial `main.bin` 3,741,824 bytes, SHA-256 `FC23EC43F4015196D28136A45BDE5FFABA3F63FAB5050D39EC5482A73EBCE539`; the merged worktree rebuild produced the same size and SHA-256 `AEFC990F69537FDB192A913444568F7DDC7C2258AD5617B4AD128157C6E6F6D2`. COM8 trial flash verification passed; bounded boot showed UI PASS, LCD ON, BLE advertising PASS and no EPIC assertion. One injected tap gave `PET_TAP1` and `ui_status=PASS`.
 - The user observed smooth idle breathing and acceptable double-tap dancing without cropping. Merged the front-end commit into a new verified baseline, preserving the previous `02a649b` branch for recovery. Main and Wi-Fi integration were not changed.
+
+## 2026-12-01 - Stage official Fufu Web generation and firmware handoff boundary
+
+### Goal and scope
+- Preserve the existing free-form Web pet studio while adding a server-enforced `official_fufu` mode with fixed identity DNA and theme-only input.
+- Define the authenticated review and source-image handoff boundary without implementing device image download, OTA, firmware writes, or paid AI calls.
+
+### Decisions and changes
+- Added separate custom/official prompt builders. Official Fufu fixes `pet_id=fufu`, name `伏伏`, primary color `#FFD44D`, round dark-tipped ears, pink cheeks, lightning tail, chibi proportions, and a soft 2D style. Four generation themes are a backend whitelist and are not firmware built-in skin IDs.
+- Added generation mode/theme persistence and asset review metadata. Old rows default to `custom_pet`; official output starts `pending`. Only an authenticated administrator can approve/reject, and only approved official assets receive `ai_YYYYMMDDHHMMSS` and can use the firmware-source endpoint.
+- Seedream 5.0 Flash supports reference-image input; the provider now accepts an optional validated backend-local data URI. The supplied 1024×1024 PNG has a visible AI/WORKBUDD watermark and unconfirmed usage rights, so it remains local, ignored, unconfigured, and not approved.
+- Documented the real owner-only content endpoint, the admin-only candidate endpoint, conversion requirements, and the absence of a confirmed device file-download channel. Firmware inspection still finds five v1.1 skins; `christmas` has no frozen Chinese name, constant, or assets and is shown read-only as pending specification.
+
+### Verification
+- Isolated Python 3.12 full backend suite: 97 tests passed, including 9 official-Fufu regressions; Fake/Mock providers only.
+- Frontend: shared/API Vitest 2 + 6 passed; user/admin had no test files and exited successfully with `--passWithNoTests`. User/admin/shared/API type checks passed. User and admin production builds passed with only existing chunk-size warnings.
+- Alembic upgraded a fresh SQLite database from base through `20261201_0006 (head)`.
+- No real Seedream/DeepSeek request, firmware build, flash, BLE image transfer, or hardware validation was performed.
+
+### Final state and risks
+- Changes are intentionally unstaged and uncommitted on local branch `feat/velapet-official-fufu` for owner review.
+- A rights-cleared, watermark-free reference must be supplied and one explicitly authorized paid generation must pass the documented visual checklist before any asset can be described as official visual QC passed.
+- PostgreSQL migration/runtime validation and the firmware-side file transport remain unverified.
+
+## 2026-12-02 - Record official Fufu real-business acceptance
+
+### Verified
+- Seedream 5.0 Flash generated and persisted one `official_fufu + forest_adventure` result; the five fixed DNA traits received an initial human visual check.
+- The real admin API login succeeded. Downloading the pending asset returned HTTP 409, then an authenticated administrator approved it and downloaded the firmware-candidate source successfully.
+- Pillow independently decoded the local handoff file as a non-animated 2048×2048 RGB PNG of 6,807,250 bytes.
+
+### Boundaries
+- The generated image and the watermarked, rights-unconfirmed reference remain private local files and are not part of the Git worktree.
+- This acceptance proves the Web/database/provider/review/source-download chain. It does not establish formal asset usage rights, 220×176/120×96 JPG conversion, device file transport, BLE/OTA delivery, Flash replacement, or SF32LB52 display validation.
+- The appearance registry remains v1.1 with five formal skins. `christmas` still has no frozen formal display name, firmware constant, or verified asset and was not invented or added to firmware.

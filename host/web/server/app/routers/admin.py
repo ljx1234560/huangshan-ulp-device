@@ -2,25 +2,99 @@ from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..config import Settings, get_settings
 from ..database import get_db
-from ..deps import require_admin
+from ..deps import require_admin, require_csrf
 from ..models import (
     ActivityDaily,
     CoachingGeneration,
     Device,
     DeviceBinding,
     PetGenerationJob,
+    PetAsset,
     SyncLog,
     User,
     UserEvent,
     BridgeSession,
 )
+from ..schemas import PetAssetReviewIn
 from ..services.events import audit
+from ..services.image_storage import ImageStorageError, get_image_storage
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
+
+
+@router.post("/pet-assets/{asset_id}/review")
+def review_official_pet_asset(
+    asset_id: str,
+    payload: PetAssetReviewIn,
+    admin: User = Depends(require_admin),
+    _=Depends(require_csrf),
+    db: Session = Depends(get_db),
+):
+    asset = db.get(PetAsset, asset_id)
+    if not asset:
+        raise HTTPException(status_code=404, detail="萌宠资源不存在")
+    if asset.generation_mode != "official_fufu":
+        raise HTTPException(status_code=409, detail="自由萌宠资源不能进入官方固件素材审核")
+
+    now = datetime.now(timezone.utc)
+    if payload.status == "approved" and not asset.firmware_skin_id:
+        candidate = f"ai_{now:%Y%m%d%H%M%S}"
+        if db.scalar(select(PetAsset.id).where(PetAsset.firmware_skin_id == candidate)):
+            raise HTTPException(status_code=409, detail="固件素材 ID 时间戳冲突，请稍后重试")
+        asset.firmware_skin_id = candidate
+    elif payload.status == "rejected":
+        asset.firmware_skin_id = None
+    asset.review_status = payload.status
+    asset.reviewed_by = admin.id
+    asset.reviewed_at = now
+    asset.review_note = payload.note or None
+    audit(
+        db,
+        admin,
+        "review_official_pet_asset",
+        target_type="pet_asset",
+        target_id=asset.id,
+        details={"status": payload.status, "firmware_skin_id": asset.firmware_skin_id},
+    )
+    return {
+        "assetId": asset.id,
+        "reviewStatus": asset.review_status,
+        "firmwareEligible": asset.review_status == "approved",
+        "firmwareSkinId": asset.firmware_skin_id,
+    }
+
+
+@router.get("/pet-assets/{asset_id}/firmware-source")
+def download_approved_firmware_source(
+    asset_id: str,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    asset = db.get(PetAsset, asset_id)
+    if not asset:
+        raise HTTPException(status_code=404, detail="萌宠资源不存在")
+    if asset.generation_mode != "official_fufu" or asset.review_status != "approved":
+        raise HTTPException(status_code=409, detail="只有审核通过的官方伏伏资源可作为固件素材源图")
+    if not asset.storage_key or not asset.firmware_skin_id:
+        raise HTTPException(status_code=409, detail="固件素材元数据不完整")
+    try:
+        path = get_image_storage(settings).path_for(asset.storage_key)
+    except ImageStorageError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    audit(db, admin, "download_firmware_pet_source", "pet_asset", asset.id)
+    return FileResponse(
+        path,
+        media_type=asset.mime_type,
+        filename=f"{asset.firmware_skin_id}-source{path.suffix.lower()}",
+        headers={"X-VelaPet-Firmware-Skin-Id": asset.firmware_skin_id},
+    )
 
 
 def resolve_dates(start_date: date | None, end_date: date | None) -> tuple[date, date]:

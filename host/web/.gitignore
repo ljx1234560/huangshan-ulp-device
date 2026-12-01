@@ -15,7 +15,7 @@ coverage/
 *.p12
 
 # Python environments, caches and local databases
-.venv/
+.venv*/
 venv/
 __pycache__/
 .pytest_cache/
@@ -26,6 +26,9 @@ __pycache__/
 *.sqlite
 *.sqlite3
 server/data/
+
+# Local official-character references require separate rights/QC approval.
+assets/brand/fufu-reference-v1.2.png
 
 # Logs, editor and operating-system files
 *.log

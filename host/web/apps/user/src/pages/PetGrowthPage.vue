@@ -8,6 +8,19 @@ const loading = ref(true)
 const error = ref('')
 const expPercent = computed(() => Math.round(((pet.value?.currentExp || 0) / (pet.value?.nextLevelExp || 1)) * 100))
 
+const skinNames: Record<string, string> = {
+  default: '伏伏 · 日常',
+  sport_blue: '伏伏 · 晨跑',
+  flame_red: '伏伏 · 火花',
+  star_purple: '伏伏 · 星夜',
+  rainbow: '伏伏 · 泡泡',
+  christmas: 'christmas（正式中文名待确认）',
+}
+
+function skinDisplayName(skinId: string) {
+  return skinNames[skinId] || skinId
+}
+
 onMounted(async () => {
   try { pet.value = await petApi.current() }
   catch (reason) { error.value = reason instanceof Error ? reason.message : '宠物状态加载失败' }
@@ -44,7 +57,7 @@ onMounted(async () => {
         </article>
         <article class="surface surface-pad">
           <div class="section-title"><div><h3>装扮收藏</h3><p>随成长与活动逐步解锁</p></div></div>
-          <div class="skin-grid"><div v-for="(skin,index) in pet.skins" :key="skin"><span>{{ ['✦','◇','⌁'][index] }}</span><strong>{{ skin }}</strong><small>已解锁</small></div><div class="locked"><span>?</span><strong>未知装扮</strong><small>继续探索</small></div></div>
+          <div class="skin-grid"><div v-for="(skin,index) in pet.skins" :key="skin"><span>{{ ['✦','◇','⌁'][index] }}</span><strong>{{ skinDisplayName(skin) }}</strong><small>设备快照上报 · 已解锁</small></div><div class="locked"><span>?</span><strong>未知装扮</strong><small>继续探索</small></div></div>
         </article>
       </section>
       <section class="surface surface-pad">

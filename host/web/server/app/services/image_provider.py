@@ -8,12 +8,14 @@ import logging
 import re
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import httpx
 from PIL import Image, ImageDraw
 
 from ..config import Settings
+from ..pet_catalog import build_pet_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -82,30 +84,6 @@ class ImageProvider:
         return None
 
 
-def build_pet_prompt(payload: dict[str, Any]) -> str:
-    species = {"fox": "small fox", "cat": "small cat", "rabbit": "small rabbit"}[payload["species"]]
-    style = {
-        "celestial": "soft celestial 3D cartoon styling with subtle star details",
-        "forest": "soft forest-fairytale 3D cartoon styling with natural details",
-        "pixel": "polished 3D cartoon styling inspired by clean pixel geometry, not pixelated output",
-    }[payload["style"]]
-    personality = {
-        "energetic": "energetic and friendly",
-        "gentle": "gentle and calm",
-        "curious": "curious and adventurous",
-    }[payload["personality"]]
-    description = payload.get("description", "")
-    custom = f" Additional original details: {description}." if description else ""
-    return (
-        f"Create an original VelaPet virtual companion named {payload['name']}: a {personality} {species} "
-        f"with {payload['color']} as the primary color, {style}.{custom} "
-        "Unified VelaPet visual system: cute, refined, soft 3D cartoon, full body visible, centered subject, "
-        "clear silhouette, balanced proportions, expressive but simple face, single character, no text, no logo, "
-        "no watermark, no branded character, no copyrighted franchise, clean background, suitable for later "
-        "conversion to a small wearable display asset."
-    )
-
-
 class MockImageProvider(ImageProvider):
     name = "mock"
 
@@ -113,10 +91,19 @@ class MockImageProvider(ImageProvider):
         colors = {"lavender": "#a99bfa", "mint": "#71d7c2", "coral": "#ff9d91", "midnight": "#48589c"}
         image = Image.new("RGBA", (512, 512), (245, 243, 255, 255))
         draw = ImageDraw.Draw(image)
-        color = colors.get(str(payload.get("color")), "#a99bfa")
+        color = "#FFD44D" if payload.get("mode") == "official_fufu" else colors.get(str(payload.get("color")), "#a99bfa")
         draw.ellipse((116, 104, 396, 404), fill=color, outline="#5948bd", width=8)
-        draw.polygon(((150, 148), (188, 42), (236, 142)), fill=color, outline="#5948bd")
-        draw.polygon(((276, 142), (324, 42), (362, 148)), fill=color, outline="#5948bd")
+        if payload.get("mode") == "official_fufu":
+            draw.ellipse((100, 38, 226, 164), fill="#5B3A29", outline="#3E291F", width=6)
+            draw.ellipse((286, 38, 412, 164), fill="#5B3A29", outline="#3E291F", width=6)
+            draw.ellipse((119, 58, 211, 150), fill="#F7A6B8")
+            draw.ellipse((301, 58, 393, 150), fill="#F7A6B8")
+            draw.ellipse((154, 266, 194, 306), fill="#F58CA5")
+            draw.ellipse((318, 266, 358, 306), fill="#F58CA5")
+            draw.line(((386, 326), (448, 290), (421, 356), (478, 336)), fill="#FFD44D", width=18, joint="curve")
+        else:
+            draw.polygon(((150, 148), (188, 42), (236, 142)), fill=color, outline="#5948bd")
+            draw.polygon(((276, 142), (324, 42), (362, 148)), fill=color, outline="#5948bd")
         draw.ellipse((202, 220, 226, 244), fill="#25213d")
         draw.ellipse((286, 220, 310, 244), fill="#25213d")
         draw.arc((224, 230, 288, 294), 20, 160, fill="#5948bd", width=6)
@@ -284,6 +271,8 @@ class DoubaoImageProvider(ImageProvider):
             "response_format": self.settings.image_ai_response_format,
             "watermark": self.settings.image_ai_watermark,
         }
+        if payload.get("mode") == "official_fufu" and self.settings.image_ai_official_fufu_reference_path:
+            request_body["image"] = self._reference_data_uri()
         if capabilities.output_formats is not None:
             request_body["output_format"] = self.settings.image_ai_output_format
         if capabilities.backgrounds is not None:
@@ -430,6 +419,28 @@ class DoubaoImageProvider(ImageProvider):
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.settings.image_ai_api_key}", "Content-Type": "application/json"}
+
+    def _reference_data_uri(self) -> str:
+        path = Path(self.settings.image_ai_official_fufu_reference_path).expanduser()
+        if not path.is_file():
+            raise ImageAiConfigurationError("官方伏伏参考图路径不存在或不是文件")
+        if path.stat().st_size > 30 * 1024 * 1024:
+            raise ImageAiConfigurationError("官方伏伏参考图超过火山方舟 30MB 限制")
+        try:
+            raw = path.read_bytes()
+            with Image.open(io.BytesIO(raw)) as image:
+                image.verify()
+                format_name = (image.format or "").lower()
+            with Image.open(io.BytesIO(raw)) as image:
+                width, height = image.size
+        except (OSError, ValueError) as exc:
+            raise ImageAiConfigurationError("官方伏伏参考图无法解析") from exc
+        format_name = "jpeg" if format_name == "jpg" else format_name
+        if format_name not in {"png", "jpeg", "webp", "bmp", "tiff", "gif", "heic", "heif"}:
+            raise ImageAiConfigurationError("官方伏伏参考图格式不受 Seedream 支持")
+        if width <= 14 or height <= 14 or not (1 / 16 <= width / height <= 16) or width * height > 36_000_000:
+            raise ImageAiConfigurationError("官方伏伏参考图尺寸不符合 Seedream 输入约束")
+        return f"data:image/{format_name};base64," + base64.b64encode(raw).decode("ascii")
 
     @staticmethod
     def _safe_int(value: Any) -> int:
