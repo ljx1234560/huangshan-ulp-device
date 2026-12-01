@@ -26,7 +26,7 @@ POSES = ROOT / "assets" / "poses"
 SKINS = ROOT / "assets" / "skins"
 OUT = ROOT / "src" / "ui" / "assets"
 
-IDS = ("default", "sport_blue", "flame_red", "star_purple", "rainbow")
+IDS = ("default", "sport_blue", "flame_red", "star_purple", "rainbow", "christmas")
 ACTIONS = ("breathe", "happy", "dance", "cheer", "spin")
 FULL = (220, 176)
 MAX_FRAMES = 12

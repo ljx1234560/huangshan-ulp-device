@@ -130,6 +130,10 @@ static void apply_level_reward(velapet_state_t *state)
     {
         (void)velapet_unlock_skin(state, VELAPET_SKIN_STAR_PURPLE);
     }
+    if (state->level >= 15U)
+    {
+        (void)velapet_unlock_skin(state, VELAPET_SKIN_CHRISTMAS);
+    }
 }
 
 void velapet_state_init(velapet_state_t *state, uint32_t day_id)

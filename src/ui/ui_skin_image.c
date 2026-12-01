@@ -5,7 +5,7 @@
 #include <string.h>
 
 const char *const ui_skin_ids[UI_SKIN_COUNT] = {
-    "default", "sport_blue", "flame_red", "star_purple", "rainbow"
+    "default", "sport_blue", "flame_red", "star_purple", "rainbow", "christmas"
 };
 
 int ui_skin_image_index_of(const char *skin_id)

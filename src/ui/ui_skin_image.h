@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 /* 皮肤总数，与 assets/skins、velapet_service 的预置皮肤一一对应 */
-#define UI_SKIN_COUNT 5U
+#define UI_SKIN_COUNT 6U
 
 /* 权威皮肤 ID 顺序：索引即 ui_skin_img_full/thumb 数组下标。
  * 各页面一律用此表，不再自建拷贝。 */

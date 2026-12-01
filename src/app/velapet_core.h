@@ -10,7 +10,7 @@ extern "C" {
 
 #define VELAPET_NAME_LENGTH 32U
 #define VELAPET_SKIN_ID_LENGTH 24U
-#define VELAPET_MAX_UNLOCKED_SKINS 5U
+#define VELAPET_MAX_UNLOCKED_SKINS 6U
 #define VELAPET_TASK_COUNT 4U
 #define VELAPET_DAY_UNKNOWN UINT32_MAX
 
@@ -19,6 +19,7 @@ extern "C" {
 #define VELAPET_SKIN_FLAME_RED "flame_red"
 #define VELAPET_SKIN_STAR_PURPLE "star_purple"
 #define VELAPET_SKIN_RAINBOW "rainbow"
+#define VELAPET_SKIN_CHRISTMAS "christmas"
 
 typedef enum
 {
