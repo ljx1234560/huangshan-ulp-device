@@ -1089,3 +1089,8 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 - 复用 host/web/tools/ble-bridge 的 v1 分片和 4 条/64 KiB 重组队列，新增 chat CLI、聊天消息映射、HTTP 中继、UI ID 回填、重复结果缓存与按片 NACK 重发。新增 ai_chat_v1 扩展需端侧联合评审。
 - 桥接 24 项测试通过，含现有 21 项及聊天默认 MTU、乱序重组、重复请求、NACK、local_fallback、HTTP 超时用例。
 - 当前没有连接或烧录开发板。新 GATT、设备聊天编码和能力位尚需集成，真机链路待验收。完整固件构建依赖未配置的锁定 SiFli SDK。
+
+## 2026-12-01 - 组员四进度确认与署名迁移
+- 按用户要求以 GitHub 账号 36tar 署名。交付代码通过 GitHub API 逐提交重放到 main 184d4dc，保留原历史本地备份。变更日志与 BLE README 冲突保留双方内容。
+- 新增 docs/member4-progress-2026-12-01.md，列明端侧真实适配器、网络库启用、离线兜底及生图等待队列尚未完成。真机完成率不以主机测试代替。
+- 当前电脑没有配置锁定 SiFli SDK，完整固件构建受阻。本次未操作开发板或调用付费模型。
