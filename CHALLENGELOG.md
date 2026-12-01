@@ -1065,3 +1065,17 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 - Reviewed front-end commit `335cbdb` against `02a649b`. It adds five gradual breathing images, a six-frame 3 s cycle, and per-frame timing tables for actions. Generated 17 RGB565 frames without changing the checked-in data; the supplied duration checks passed 33/33.
 - Built with both skin and pose flags: trial `main.bin` 3,741,824 bytes, SHA-256 `FC23EC43F4015196D28136A45BDE5FFABA3F63FAB5050D39EC5482A73EBCE539`; the merged worktree rebuild produced the same size and SHA-256 `AEFC990F69537FDB192A913444568F7DDC7C2258AD5617B4AD128157C6E6F6D2`. COM8 trial flash verification passed; bounded boot showed UI PASS, LCD ON, BLE advertising PASS and no EPIC assertion. One injected tap gave `PET_TAP1` and `ui_status=PASS`.
 - The user observed smooth idle breathing and acceptable double-tap dancing without cropping. Merged the front-end commit into a new verified baseline, preserving the previous `02a649b` branch for recovery. Main and Wi-Fi integration were not changed.
+
+
+
+## 2026-11-17 - 冻结 UI 聊天信箱并接入方舟生图
+
+### 修改
+- 核对 main 5863e0a 的前端答疑；保留 ui_ai_bridge.h。正式模式由 AI 线程按值取件和回填，使用 UI 请求 ID，携带提交时的业务快照；修正未就绪时收单、切页后残留回包的问题。
+- 新增 vp_net_chat 适配器入口和 Windows 中继可复用的后端 REST 客户端。硬件适配器缺省为空。
+- 接入 SeedreamProviderClient，读取方舟配置并兼容旧模型变量。生成图解码、原子写入后发布 SHA-256 清单；下载前复核大小与 SHA-256。
+
+### 验证
+- 后端 pytest 33 项通过；模拟方舟 200、三种产物下载和同长度篡改已覆盖。临时回环 HTTP smoke 的鉴权、降级、REST 中继通过，无真实模型调用。
+- scripts/test-ai-mailbox.ps1 两种模式通过；scripts/test-unit.ps1 通过 core 5 例与 service 6 例。
+- 运行 doctor 和完整构建时均因本机缺少锁定的 SiFli SDK 配置而停止。未烧录。当前 main 缺硬件组已跑通的 BLE 中继与固件源码，真机 BLE 和图片落盘仍待联调。
