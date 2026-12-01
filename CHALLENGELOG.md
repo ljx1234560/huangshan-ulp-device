@@ -1108,3 +1108,10 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 - Web 后端保留已有数据库队列。设备 API 新增两条并行处理和四条等待容量，保留设备 Token 鉴权、幂等、文件大小与 SHA-256 检查。满载返回 429，重启中断不自动重发模型请求。
 - 后端 40 项测试及回环 HTTP 冒烟通过。改动包含产品接口真实模型冒烟工具，用于独立验证设备聊天及生图提交、等待和下载。固件 doctor/build 仍因锁定 SDK 未配置而无法进入目标板编译。
 - 从设备产品接口实测一次 deepseek-flash 星夜对话，HTTP 200、source=deepseek。一次 Seedream 生图提交 HTTP 202，queued → processing → succeeded，三张 PNG 均获鉴权下载并通过尺寸和 SHA-256 校验。此验证在电脑执行，真机传输和显示待验收。
+
+## 2026-12-01 - 手表 AI 直连 HTTPS 适配
+
+- 手表工作线程可通过可选的直连适配器调用设备聊天 API。cJSON 编码当前皮肤和业务快照，按会话 ID 续聊，结果仍通过原信箱交给 UI。
+- 在具备 SAL IP 连接的配置启用 VELAPET_AI_HTTP，选择 cJSON、Mbed TLS、WebClient。固定 SDK 的 webclient_post 会打印正文，聊天改用 Mbed TLS 的安全连接，验证信任链、主机名及证书日期。设备 Token 由被忽略的本地头文件提供，模型 Key 留在后端。
+- 使用实际 SDK cJSON、上游 Mbed TLS 2.28.9 和本机 TLS 服务。两次聊天请求与会话复用通过，拒绝错误证书主机名后未发送业务请求。信箱 formal、无网络适配器、mock 三项通过。
+- scripts/doctor.ps1 和 scripts/build.ps1 因本机未配置 SIFLI_SDK_ROOT 停止。当前没有可识别的板卡串口，设备 IP、目标固件内存和显示未验收，Windows relay 的设备侧 GATT 仍需正式接入。构建与真机验收步骤见 docs/watch-ai-https.md。

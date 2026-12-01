@@ -32,3 +32,5 @@ Desktop.ini
 
 .tooling/
 
+# Local watch device-token and HTTPS trust configuration
+/src/services/vp_chat_http_local.h

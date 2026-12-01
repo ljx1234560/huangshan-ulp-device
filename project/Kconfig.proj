@@ -3,3 +3,14 @@ config CUSTOM_MEM_MAP
     bool 
 	select custom_mem_map
 	default y if !SOC_SIMULATOR
+
+config VELAPET_AI_HTTP
+    bool "Direct VelaPet chat over verified HTTPS"
+    depends on RT_USING_SAL && (SAL_USING_AT || SAL_USING_LWIP)
+    select PKG_USING_CJSON
+    select PKG_USING_MBEDTLS
+    select PKG_USING_WEBCLIENT
+    default n
+    help
+        Enable after the board has a working SAL IP connection, a trusted
+        UTC clock and a local device-token/CA provisioning header.
