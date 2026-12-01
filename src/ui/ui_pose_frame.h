@@ -38,6 +38,7 @@ typedef enum
     UI_POSE_HAPPY,       /* 单击开心跳 */
     UI_POSE_DANCE,       /* 双击跳舞 */
     UI_POSE_CHEER,       /* 签到/达标欢呼 */
+    UI_POSE_SPIN,        /* 转圈出场（换肤后舞台创建时一次） */
     UI_POSE_ACTION_COUNT
 } ui_pose_action_t;
 

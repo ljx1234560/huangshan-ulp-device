@@ -106,7 +106,7 @@ void ui_home_create(void)
     /* A1/A2：单击开心跳、双击跳舞；A4：待机呼吸。 */
     enable_event_bubble(stage);
     ui_anim_bind_tap(stage, pet_single_cb, pet_double_cb);
-    ui_anim_breathe(s_pet_avatar);
+    ui_anim_enter_stage(s_pet_avatar);
 
     lv_obj_t *info = lv_obj_create(g_ui_root);
     lv_obj_remove_style_all(info);

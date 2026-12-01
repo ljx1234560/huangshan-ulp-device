@@ -49,6 +49,8 @@ static void switch_cb(lv_event_t *e)
         return;
     }
     ui_apply_theme_by_skin(ui_skin_ids[index]);
+    /* 换肤成功：主页舞台重建时转圈出场（ui_anim_enter_stage 消费标志） */
+    ui_anim_request_spin();
     snprintf(buf, sizeof(buf), "已换上「%s」",
              ui_skin_display_name(ui_skin_ids[index]));
     ui_show_toast(buf);

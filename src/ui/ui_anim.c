@@ -107,6 +107,8 @@ static uint16_t pose_frame_ms(ui_pose_action_t action)
         return 150U; /* 2 帧 x 150ms x 2 轮 = 0.6s，与整图版节奏一致 */
     case UI_POSE_CHEER:
         return 145U;
+    case UI_POSE_SPIN:
+        return 110U; /* 8 帧 x 110ms = 880ms/圈，转 2 圈 ~= 1.76s */
     case UI_POSE_BREATHE:
     default:
         return 250U; /* 12 帧渐变 x 250ms ~= 3s 周期 */
@@ -295,6 +297,47 @@ void ui_anim_cheer(lv_obj_t *obj)
     lv_anim_set_exec_cb(&a, translate_y_exec_cb);
     lv_anim_set_ready_cb(&a, cheer_ready_cb);
     lv_anim_start(&a);
+}
+
+/* ---------------- 转圈出场（换肤仪式感，12-01 新增） ---------------- */
+
+/* 换肤成功后置位，舞台创建时消费一次。 */
+static bool g_spin_pending;
+
+void ui_anim_request_spin(void)
+{
+    g_spin_pending = true;
+}
+
+void ui_anim_spin(lv_obj_t *obj)
+{
+    if (obj == NULL)
+    {
+        return;
+    }
+    lv_anim_del(obj, NULL);
+    ui_frame_seq_stop(obj);
+    /* 8 帧 x 110ms x 2 圈 ~= 1.76s；无帧组（其他皮肤）时静默无转圈，
+     * 由 enter_stage 的 else 分支直接入呼吸，观感退化无害。 */
+    (void)pose_play(obj, UI_POSE_SPIN, 2, pose_done_restart_breathe);
+}
+
+void ui_anim_enter_stage(lv_obj_t *obj)
+{
+    if (obj == NULL)
+    {
+        return;
+    }
+    if (g_spin_pending)
+    {
+        g_spin_pending = false;
+        ui_anim_spin(obj);
+        if (ui_frame_seq_active(obj))
+        {
+            return;
+        }
+    }
+    ui_anim_breathe(obj);
 }
 
 void ui_anim_fade_in(lv_obj_t *obj, lv_coord_t from_x)
