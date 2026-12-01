@@ -150,6 +150,12 @@ const lv_font_t *ui_font_body(void)
     return &ui_font_cn_16;
 }
 
+const lv_font_t *ui_font_particle_12(void)
+{
+    /* 粒子符号字体（♥★☆ 12px，scripts/gen-particle-font.sh 产物）。 */
+    return &ui_font_particle;
+}
+
 static const char *const g_skin_ids[5] = {
     "default", "sport_blue", "flame_red", "star_purple", "rainbow"
 };

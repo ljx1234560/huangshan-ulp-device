@@ -88,6 +88,8 @@ static void checkin_cb(lv_event_t *e)
         ui_show_toast(buf);
         /* A5：签到卡片弹跳欢呼（动画对象随卡片销毁自动清理）。 */
         ui_anim_cheer(card);
+        /* 庆祝星星雨：任务页顶部落下（12-01 炫酷升级）。 */
+        ui_particles_rain(lv_obj_get_parent(card));
     }
     else if (days == 0)
     {

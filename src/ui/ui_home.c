@@ -54,8 +54,19 @@ static void enable_event_bubble(lv_obj_t *obj)
 
 static void pet_single_cb(lv_obj_t *obj)
 {
+    lv_area_t ac;
+    lv_area_t ap;
+    lv_coord_t cx;
+    lv_coord_t cy;
+
     ui_note_event("PET_TAP1");
     ui_anim_happy(obj);
+    /* 点击爱心：从宠物头顶冒出（坐标换算到父容器系） */
+    lv_obj_get_coords(obj, &ac);
+    lv_obj_get_coords(lv_obj_get_parent(obj), &ap);
+    cx = (ac.x1 + ac.x2) / 2 - ap.x1;
+    cy = ac.y0 - ap.y0 + 8;
+    ui_particles_burst(lv_obj_get_parent(obj), cx, cy);
 }
 
 static void pet_double_cb(lv_obj_t *obj)
