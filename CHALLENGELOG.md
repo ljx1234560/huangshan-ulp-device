@@ -1094,3 +1094,5 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 - 按用户要求以 GitHub 账号 36tar 署名。交付代码通过 GitHub API 逐提交重放到 main 184d4dc，保留原历史本地备份。变更日志与 BLE README 冲突保留双方内容。
 - 新增 docs/member4-progress-2026-12-01.md，列明端侧真实适配器、网络库启用、离线兜底及生图等待队列尚未完成。真机完成率不以主机测试代替。
 - 当前电脑没有配置锁定 SiFli SDK，完整固件构建受阻。本次未操作开发板或调用付费模型。
+
+- 本次复测：后端 33 项、BLE relay 24 项、C 信箱 formal/mock、core 5/service 6/motion 7 例均通过，HTTP smoke 的 auth/fallback/relay PASS。完整 build.ps1 因 SIFLI_SDK_ROOT 未配置停止。

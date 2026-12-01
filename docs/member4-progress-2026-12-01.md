@@ -28,3 +28,11 @@
 12-08 的真机聊天验收依次检查工作线程、实际传输、后端 source=deepseek、LVGL 回填以及断网本地话术。12-10 生图剩余工作是等待队列和完整产品入口复测。任何未执行的真机项目保持待验收。
 
 验证入口包括 scripts/test-ai-mailbox.ps1、scripts/test-unit.ps1、AI 后端 pytest 与 tools/smoke_http.py、BLE 桥接 pytest。完整固件使用 scripts/doctor.ps1 和 scripts/build.ps1。
+
+## 本次实际测试结果
+
+- scripts/test-ai-mailbox.ps1 通过 formal 和 mock 两种 C 编译/执行。
+- scripts/test-unit.ps1 通过 core 5、service 6、motion 7 例。
+- 在 host/ai-backend 运行隔离环境 Python 的 -m pytest -q -p no:cacheprovider tests，33 项通过。tools/smoke_http.py 的 auth/fallback/relay 均 PASS。
+- PYTHONPATH 指向 host/web/tools/ble-bridge，隔离环境 Python 的 -m pytest -q -p no:cacheprovider host/web/tools/ble-bridge/tests，24 项通过。
+- scripts/build.ps1 已实际尝试，因 SIFLI_SDK_ROOT 未配置而停止，未进入目标板编译。主机测试使用本次合并后的相关模块，完整 main 的资源与前端从 main tree 继承，尚未在本机整体构建。
