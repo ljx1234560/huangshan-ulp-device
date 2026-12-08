@@ -65,7 +65,7 @@ static void pet_single_cb(lv_obj_t *obj)
     lv_obj_get_coords(obj, &ac);
     lv_obj_get_coords(lv_obj_get_parent(obj), &ap);
     cx = (ac.x1 + ac.x2) / 2 - ap.x1;
-    cy = ac.y0 - ap.y0 + 8;
+    cy = ac.y1 - ap.y1 + 8;
     ui_particles_burst(lv_obj_get_parent(obj), cx, cy);
 }
 

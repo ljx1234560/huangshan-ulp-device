@@ -7,7 +7,7 @@
 /* 缩略图 120x96 缩到 70x56 填满卡片左侧（256 为 LVGL zoom 基准） */
 #define SKIN_THUMB_ZOOM 149
 
-static lv_obj_t *s_status[5];
+static lv_obj_t *s_status[UI_SKIN_COUNT];
 
 static int is_current(const char *skin_id, const velapet_snapshot_t *snap)
 {
@@ -38,7 +38,7 @@ static void switch_cb(lv_event_t *e)
     uintptr_t index = (uintptr_t)lv_event_get_user_data(e);
     char buf[64];
 
-    if (index >= 5U)
+    if (index >= UI_SKIN_COUNT)
     {
         return;
     }

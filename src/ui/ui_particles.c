@@ -35,7 +35,7 @@ static void opa_exec_cb(void *var, int32_t v)
  * 对象销毁先于动画结束时，LVGL 对象树连带清理，无悬挂。 */
 static void particle_done_cb(lv_anim_t *a)
 {
-    lv_obj_t *label = (lv_obj_t *)lv_anim_get_var(a);
+    lv_obj_t *label = (lv_obj_t *)a->var;
 
     if (lv_anim_get(label, opa_exec_cb) == NULL)
     {
