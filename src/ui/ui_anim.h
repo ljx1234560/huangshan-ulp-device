@@ -25,6 +25,16 @@ void ui_anim_dance(lv_obj_t *obj);
 /* A5 弹跳欢呼两连跳（约 600ms），可用于任意卡片。 */
 void ui_anim_cheer(lv_obj_t *obj);
 
+/* 转圈出场（8 帧 x 110ms x 2 圈 ~= 1.76s），结束自动重启呼吸。 */
+void ui_anim_spin(lv_obj_t *obj);
+
+/* 换肤成功后请求一次转圈出场：ui_skin.c 调用，置内部标志。 */
+void ui_anim_request_spin(void);
+
+/* 舞台创建统一入口：有待出场请求则转圈一圈再入呼吸，否则直接呼吸。
+ * ui_home.c 舞台创建处替代直接的 ui_anim_breathe。 */
+void ui_anim_enter_stage(lv_obj_t *obj);
+
 /* A8/A9 淡入（220ms）；from_x 非 0 时叠加自右向左的横滑进入。 */
 void ui_anim_fade_in(lv_obj_t *obj, lv_coord_t from_x);
 

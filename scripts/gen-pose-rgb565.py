@@ -26,10 +26,10 @@ POSES = ROOT / "assets" / "poses"
 SKINS = ROOT / "assets" / "skins"
 OUT = ROOT / "src" / "ui" / "assets"
 
-IDS = ("default", "sport_blue", "flame_red", "star_purple", "rainbow")
-ACTIONS = ("breathe", "happy", "dance", "cheer")
+IDS = ("default", "sport_blue", "flame_red", "star_purple", "rainbow", "christmas")
+ACTIONS = ("breathe", "happy", "dance", "cheer", "spin")
 FULL = (220, 176)
-MAX_FRAMES = 6
+MAX_FRAMES = 12
 
 
 def rgb565_bytes(path: Path, expected: tuple[int, int]) -> bytes:

@@ -54,8 +54,19 @@ static void enable_event_bubble(lv_obj_t *obj)
 
 static void pet_single_cb(lv_obj_t *obj)
 {
+    lv_area_t ac;
+    lv_area_t ap;
+    lv_coord_t cx;
+    lv_coord_t cy;
+
     ui_note_event("PET_TAP1");
     ui_anim_happy(obj);
+    /* 点击爱心：从宠物头顶冒出（坐标换算到父容器系） */
+    lv_obj_get_coords(obj, &ac);
+    lv_obj_get_coords(lv_obj_get_parent(obj), &ap);
+    cx = (ac.x1 + ac.x2) / 2 - ap.x1;
+    cy = ac.y1 - ap.y1 + 8;
+    ui_particles_burst(lv_obj_get_parent(obj), cx, cy);
 }
 
 static void pet_double_cb(lv_obj_t *obj)
@@ -106,7 +117,7 @@ void ui_home_create(void)
     /* A1/A2：单击开心跳、双击跳舞；A4：待机呼吸。 */
     enable_event_bubble(stage);
     ui_anim_bind_tap(stage, pet_single_cb, pet_double_cb);
-    ui_anim_breathe(s_pet_avatar);
+    ui_anim_enter_stage(s_pet_avatar);
 
     lv_obj_t *info = lv_obj_create(g_ui_root);
     lv_obj_remove_style_all(info);
