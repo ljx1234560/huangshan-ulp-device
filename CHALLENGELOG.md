@@ -1115,3 +1115,10 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 - 在具备 SAL IP 连接的配置启用 VELAPET_AI_HTTP，选择 cJSON、Mbed TLS、WebClient。固定 SDK 的 webclient_post 会打印正文，聊天改用 Mbed TLS 的安全连接，验证信任链、主机名及证书日期。设备 Token 由被忽略的本地头文件提供，模型 Key 留在后端。
 - 使用实际 SDK cJSON、上游 Mbed TLS 2.28.9 和本机 TLS 服务。两次聊天请求与会话复用通过，拒绝错误证书主机名后未发送业务请求。信箱 formal、无网络适配器、mock 三项通过。
 - scripts/doctor.ps1 和 scripts/build.ps1 因本机未配置 SIFLI_SDK_ROOT 停止。当前没有可识别的板卡串口，设备 IP、目标固件内存和显示未验收，Windows relay 的设备侧 GATT 仍需正式接入。构建与真机验收步骤见 docs/watch-ai-https.md。
+
+## 2026-12-08 - 手表蓝牙聊天与 Web 生图联调准备
+
+- 将手表信箱接到 BLE Sync v1 聊天适配。原诊断服务保留，实验聊天服务按配置注册，支持订阅与能力握手、分片与 NACK、连接切换隔离和 UI 请求编号核对。Windows relay 增加固定回复探针、空闲等待、有限重连及 MTU 上限。
+- C 主机 GATT 桩测试通过默认 MTU 23、缺片重传、重连与请求编号校验。Windows relay 25 项通过。Web 当前 main 的生图任务、官方形象审批、资产业务集成共 31 项使用模拟供应商通过。没有发起付费模型调用。
+- 新增 VELAPET_AI_SDK_LIB_CHECK 供编译 webclient、Mbed TLS、cJSON 使用，不打开直连聊天。运行 doctor 和 build 均因本机未配置锁定 SDK 而停止。未检测到串口，尚未构建或烧录真机。ESP-01S 端到端聊天按本轮范围暂缓。
+- 会同组员一确认锁定 SDK、工具链和板卡，再与组员三按 docs/watch-ble-lab.md 验收。实验 GATT 联调只用固定文本，待验证可信配对后再使用真实内容。

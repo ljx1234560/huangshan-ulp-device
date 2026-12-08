@@ -4,7 +4,7 @@
 #include <rtthread.h>
 #endif
 
-#if defined(VELAPET_AI_HTTP) || defined(VP_CHAT_JSON_HOST_TEST)
+#if defined(VELAPET_AI_HTTP) || defined(VELAPET_AI_BLE_CHAT) || defined(VP_CHAT_JSON_HOST_TEST)
 #include <cJSON.h>
 #include <string.h>
 
@@ -94,7 +94,7 @@ static int copy_text(const cJSON *object, const char *key, char *out, size_t cap
     return 1;
 }
 
-int vp_chat_json_decode(const char *json, size_t size, ui_ai_result_t *result)
+static int decode_reply(const char *json, size_t size, uint32_t request_id, ui_ai_result_t *result)
 {
     if (!json || !size || size >= VP_CHAT_JSON_BYTES || !result ||
         json[size] || memchr(json, 0, size))
@@ -103,6 +103,18 @@ int vp_chat_json_decode(const char *json, size_t size, ui_ai_result_t *result)
     const char *source = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(root, "source"));
     int status = VP_NET_CHAT_REPLY_INVALID;
     memset(result, 0, sizeof(*result));
+    const cJSON *id = cJSON_GetObjectItemCaseSensitive(root, "request_id");
+    if (request_id && (!cJSON_IsNumber(id) || id->valuedouble != (double)request_id))
+        goto cleanup;
+    if (request_id && source && strcmp(source, "error") == 0)
+    {
+        const cJSON *error = cJSON_GetObjectItemCaseSensitive(root, "error_code");
+        if (cJSON_IsNumber(error) && error->valuedouble == error->valueint &&
+            (error->valueint == VP_NET_CHAT_REPLY_OFFLINE || error->valueint == VP_NET_CHAT_REPLY_TIMEOUT ||
+             (error->valueint >= 400 && error->valueint <= 599)))
+            status = error->valueint;
+        goto cleanup;
+    }
     if (source &&
         copy_text(root, "reply", result->reply, sizeof(result->reply), 1) &&
         copy_text(root, "intent", result->intent, sizeof(result->intent), 0) &&
@@ -110,7 +122,8 @@ int vp_chat_json_decode(const char *json, size_t size, ui_ai_result_t *result)
         copy_text(root, "conversation_id", result->conversation_id, sizeof(result->conversation_id), 0) &&
         copy_text(root, "persona_id", result->persona_id, sizeof(result->persona_id), 0))
     {
-        if (strcmp(source, "deepseek") == 0 || strcmp(source, "mimo") == 0)
+        if ((!request_id && (strcmp(source, "deepseek") == 0 || strcmp(source, "mimo") == 0)) ||
+            (request_id && strcmp(source, "cloud") == 0))
         {
             result->source = UI_AI_SOURCE_CLOUD;
             status = 0;
@@ -121,7 +134,21 @@ int vp_chat_json_decode(const char *json, size_t size, ui_ai_result_t *result)
             status = 0;
         }
     }
+cleanup:
     cJSON_Delete(root);
     return status;
+}
+
+int vp_chat_json_decode(const char *json, size_t size, ui_ai_result_t *result)
+{
+    return decode_reply(json, size, 0, result);
+}
+
+int vp_chat_json_decode_ble(const char *json, size_t size, uint32_t request_id,
+                           ui_ai_result_t *result)
+{
+    if (!request_id)
+        return VP_NET_CHAT_REPLY_INVALID;
+    return decode_reply(json, size, request_id, result);
 }
 #endif

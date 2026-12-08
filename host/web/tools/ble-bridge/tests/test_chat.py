@@ -92,3 +92,27 @@ def test_timeout_result_uses_ui_id():
             result = assembly.add(decode_frame(raw)) or result
         assert decode_json(result.payload) == {"request_id": 42, "source": "error", "error_code": -1}
     asyncio.run(scenario())
+
+def test_probe_reassembles_after_idle_and_honors_peer_frame_limit():
+    from velapet_bridge.chat import LocalTransportProbe
+    from velapet_bridge.transport import BleakTransport
+
+    class Client:
+        mtu_size = 247
+        is_connected = True
+
+    async def scenario():
+        transport = BleakTransport("fixture", timeout=0.005)
+        transport._client = Client()
+        transport._peer_frame_limit = 182
+        assert transport.max_frame_size == 182
+        task = asyncio.create_task(anext(transport.chat_messages()))
+        await asyncio.sleep(0.03)  # Longer than all three normal receive deadlines.
+        assert not task.done()
+        fixture = request()
+        transport._queue.put_nowait(fixture)
+        assert await task == fixture
+        relay = LocalTransportProbe()
+        assert relay.exchange(42, {})["source"] == "local_fallback"
+        assert relay.exchange(42, {})["request_id"] == 42
+    asyncio.run(scenario())

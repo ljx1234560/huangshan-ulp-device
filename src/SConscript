@@ -5,14 +5,19 @@ cwd = GetCurrentDir()
 src = Glob('*.c') + Glob('app/*.c') + Glob('ui/*.c') + \
     Glob('ui/assets/*.c') + Glob('ui/fonts/*.c') + Glob('services/*.c')
 
+paths = [cwd, os.path.join(cwd, 'app'), os.path.join(cwd, 'ui'),
+         os.path.join(cwd, 'ui', 'assets'), os.path.join(cwd, 'services')]
+if GetDepend('VELAPET_AI_BLE_CHAT'):
+    protocol_dir = os.path.join(cwd, '..', 'host', 'web', 'firmware', 'sf32lb52-sync')
+    src += Glob(os.path.join(protocol_dir, 'velapet_sync_protocol.c'))
+    paths.append(protocol_dir)
+
 group = DefineGroup(
     'Applications',
     src,
     depend=[''],
     CPPDEFINES=['VELAPET_UI_SKIN_IMAGES=1', 'VELAPET_UI_POSE_FRAMES=1'],
-    CPPPATH=[cwd, os.path.join(cwd, 'app'), os.path.join(cwd, 'ui'),
-             os.path.join(cwd, 'ui', 'assets'),
-             os.path.join(cwd, 'services')]
+    CPPPATH=paths
 )
 
 Return('group')

@@ -3,9 +3,18 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 from collections import OrderedDict
 
 from .protocol import MessageType, NACK, ProtocolError, decode_json, encode_json, fragment_message
+
+
+class LocalTransportProbe:
+    """Reply with a fixed fixture without HTTP, credentials, or a model call."""
+
+    def exchange(self, request_id: int, _body: dict) -> dict:
+        return {"request_id": request_id, "source": "local_fallback", "error_code": 0,
+                "reply": "蓝牙分片联调通过。固定测试回复已送回手表。"}
 
 
 class ChatBridgeRunner:
@@ -17,19 +26,30 @@ class ChatBridgeRunner:
 
     async def serve(self) -> None:
         self._results.clear()
-        await self.transport.connect()
         try:
+            await self.transport.connect()
             protocol = await self.transport.protocol_info()
             if protocol.get("version") != 1 or "ai_chat_v1" not in protocol.get("capabilities", []):
                 raise ProtocolError("device must advertise ai_chat_v1 capability")
             info = await self.transport.device_info()
             if info.get("serialNumber") != self.expected_serial:
                 raise ProtocolError("BLE device does not match the configured serial")
+            logging.getLogger(__name__).info("chat GATT ready serial=%s", self.expected_serial)
             async for message in self.transport.chat_messages():
                 await self.handle(message)
         finally:
             self._results.clear()
             await self.transport.disconnect()
+
+    async def serve_with_reconnect(self, attempts: int = 3) -> None:
+        for attempt in range(attempts):
+            try:
+                await self.serve()
+                return
+            except (ConnectionError, TimeoutError):
+                if attempt == attempts - 1:
+                    raise
+                await asyncio.sleep(min(2 ** attempt, 4))
 
     async def handle(self, message) -> None:
         if message.message_type == MessageType.NACK:
@@ -85,3 +105,7 @@ class ChatBridgeRunner:
         while len(self._results) > 4:
             self._results.popitem(last=False)
         await self.transport.send_chat_frames(frames)
+        logging.getLogger(__name__).info(
+            "chat result sent session=%d sequence=%d fragments=%d source=%s",
+            message.session_id, message.sequence, len(frames), result["source"],
+        )

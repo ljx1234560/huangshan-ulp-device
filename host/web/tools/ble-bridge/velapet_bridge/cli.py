@@ -30,6 +30,8 @@ def parser() -> argparse.ArgumentParser:
     chat.add_argument("--address", required=True)
     chat.add_argument("--serial", required=True)
     chat.add_argument("--api-url", default="http://127.0.0.1:8000")
+    chat.add_argument("--probe", action="store_true", help="return a fixed GATT result without HTTP")
+    chat.add_argument("--attempts", type=int, choices=range(1, 6), default=3)
     return root
 
 
@@ -42,13 +44,15 @@ async def run(args: argparse.Namespace) -> int:
         return 0 if devices else 2
 
     if args.command == "chat":
-        # The shared backend schema is authoritative. Reuse it from this checkout.
-        sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "ai-backend"))
-        from velapet_backend.chat_relay import ChatRelayClient
-        from .chat import ChatBridgeRunner
-        token = os.getenv("VELAPET_RELAY_TOKEN") or getpass.getpass("AI backend device token: ")
-        relay = ChatRelayClient(args.api_url, token)
-        await ChatBridgeRunner(BleakTransport(args.address), relay, args.serial).serve()
+        from .chat import ChatBridgeRunner, LocalTransportProbe
+        if args.probe:
+            relay = LocalTransportProbe()
+        else:
+            sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "ai-backend"))
+            from velapet_backend.chat_relay import ChatRelayClient
+            token = os.getenv("VELAPET_RELAY_TOKEN") or getpass.getpass("AI backend device token: ")
+            relay = ChatRelayClient(args.api_url, token)
+        await ChatBridgeRunner(BleakTransport(args.address), relay, args.serial).serve_with_reconnect(args.attempts)
         return 0
 
     password = getpass.getpass("VelaPet 密码（仅用于本次授权，不保存）: ")
