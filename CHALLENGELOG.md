@@ -1066,6 +1066,7 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 - Built with both skin and pose flags: trial `main.bin` 3,741,824 bytes, SHA-256 `FC23EC43F4015196D28136A45BDE5FFABA3F63FAB5050D39EC5482A73EBCE539`; the merged worktree rebuild produced the same size and SHA-256 `AEFC990F69537FDB192A913444568F7DDC7C2258AD5617B4AD128157C6E6F6D2`. COM8 trial flash verification passed; bounded boot showed UI PASS, LCD ON, BLE advertising PASS and no EPIC assertion. One injected tap gave `PET_TAP1` and `ui_status=PASS`.
 - The user observed smooth idle breathing and acceptable double-tap dancing without cropping. Merged the front-end commit into a new verified baseline, preserving the previous `02a649b` branch for recovery. Main and Wi-Fi integration were not changed.
 
+
 ## 2026-12-01 - Stage official Fufu Web generation and firmware handoff boundary
 
 ### Goal and scope
@@ -1100,3 +1101,61 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 - The generated image and the watermarked, rights-unconfirmed reference remain private local files and are not part of the Git worktree.
 - This acceptance proves the Web/database/provider/review/source-download chain. It does not establish formal asset usage rights, 220×176/120×96 JPG conversion, device file transport, BLE/OTA delivery, Flash replacement, or SF32LB52 display validation.
 - The appearance registry remains v1.1 with five formal skins. `christmas` still has no frozen formal display name, firmware constant, or verified asset and was not invented or added to firmware.
+
+
+
+## 2026-11-17 - 冻结 UI 聊天信箱并接入方舟生图
+
+### 修改
+- 核对 main 5863e0a 的前端答疑；保留 ui_ai_bridge.h。正式模式由 AI 线程按值取件和回填，使用 UI 请求 ID，携带提交时的业务快照；修正未就绪时收单、切页后残留回包的问题。
+- 新增 vp_net_chat 适配器入口和 Windows 中继可复用的后端 REST 客户端。硬件适配器缺省为空。
+- 接入 SeedreamProviderClient，读取方舟配置并兼容旧模型变量。生成图解码、原子写入后发布 SHA-256 清单；下载前复核大小与 SHA-256。
+
+### 验证
+- 后端 pytest 33 项通过；模拟方舟 200、三种产物下载和同长度篡改已覆盖。临时回环 HTTP smoke 的鉴权、降级、REST 中继通过，无真实模型调用。
+- scripts/test-ai-mailbox.ps1 两种模式通过；scripts/test-unit.ps1 通过 core 5 例与 service 6 例。
+- 运行 doctor 和完整构建时均因本机缺少锁定的 SiFli SDK 配置而停止。未烧录。当前 main 缺硬件组已跑通的 BLE 中继与固件源码，真机 BLE 和图片落盘仍待联调。
+
+
+## 2026-11-24 - 共同仓库交付、真实 ARK 生图与 BLE 聊天中继
+
+- 将 de0deed 生图及聊天代码推至共同仓库 member-4/cloud-ui-seedream 分支，并同步 main 5eb4239。变更日志冲突以追加方式保留双方内容。
+- 真实调用一次 doubao-seedream-5-0-pro-260628，HTTP 200，耗时 66.24 秒。1024×1024 图片下载 137085 字节，解码及 SHA-256 校验成功。签名 URL 和图片仅存本机 test-results，不将模型 Key 或签名下载地址提交到 Git。
+- 新增一次调用工具 live_image_check.py，URL 响应后下载并校验图像。
+- 复用 host/web/tools/ble-bridge 的 v1 分片和 4 条/64 KiB 重组队列，新增 chat CLI、聊天消息映射、HTTP 中继、UI ID 回填、重复结果缓存与按片 NACK 重发。新增 ai_chat_v1 扩展需端侧联合评审。
+- 桥接 24 项测试通过，含现有 21 项及聊天默认 MTU、乱序重组、重复请求、NACK、local_fallback、HTTP 超时用例。
+- 当前没有连接或烧录开发板。新 GATT、设备聊天编码和能力位尚需集成，真机链路待验收。完整固件构建依赖未配置的锁定 SiFli SDK。
+
+## 2026-12-01 - 组员四进度确认与署名迁移
+- 按用户要求以 GitHub 账号 36tar 署名。交付代码通过 GitHub API 逐提交重放到 main 184d4dc，保留原历史本地备份。变更日志与 BLE README 冲突保留双方内容。
+- 新增 docs/member4-progress-2026-12-01.md，列明端侧真实适配器、网络库启用、离线兜底及生图等待队列尚未完成。真机完成率不以主机测试代替。
+- 当前电脑没有配置锁定 SiFli SDK，完整固件构建受阻。本次未操作开发板或调用付费模型。
+
+- 本次复测：后端 33 项、BLE relay 24 项、C 信箱 formal/mock、core 5/service 6/motion 7 例均通过，HTTP smoke 的 auth/fallback/relay PASS。完整 build.ps1 因 SIFLI_SDK_ROOT 未配置停止。
+
+## 2026-12-01 - 手表聊天离线回复
+
+- 工作线程在未配置网络适配器时也可启动。没有连接或请求超时时，按请求类型生成本地话术，通过原信箱回填。界面使用通用的离线降级提示。
+- 主机执行 scripts/test-ai-mailbox.ps1，formal、无适配器和 mock 均通过。补测提交前断网、提交后掉线、超时和无效响应。目标板固件和中文显示仍待真机验证。
+
+## 2026-12-01 - 伏伏皮肤人设与手表生图队列
+
+- 按外观字典为伏伏的日常、晨跑、火花、星夜、泡泡编写系统提示词。聊天后端按 context.current_skin 选择，AI 定制皮肤回到日常，保留旧客户端显式人设与会话兼容。
+- Web 后端保留已有数据库队列。设备 API 新增两条并行处理和四条等待容量，保留设备 Token 鉴权、幂等、文件大小与 SHA-256 检查。满载返回 429，重启中断不自动重发模型请求。
+- 后端 40 项测试及回环 HTTP 冒烟通过。改动包含产品接口真实模型冒烟工具，用于独立验证设备聊天及生图提交、等待和下载。固件 doctor/build 仍因锁定 SDK 未配置而无法进入目标板编译。
+- 从设备产品接口实测一次 deepseek-flash 星夜对话，HTTP 200、source=deepseek。一次 Seedream 生图提交 HTTP 202，queued → processing → succeeded，三张 PNG 均获鉴权下载并通过尺寸和 SHA-256 校验。此验证在电脑执行，真机传输和显示待验收。
+
+## 2026-12-01 - 手表 AI 直连 HTTPS 适配
+
+- 手表工作线程可通过可选的直连适配器调用设备聊天 API。cJSON 编码当前皮肤和业务快照，按会话 ID 续聊，结果仍通过原信箱交给 UI。
+- 在具备 SAL IP 连接的配置启用 VELAPET_AI_HTTP，选择 cJSON、Mbed TLS、WebClient。固定 SDK 的 webclient_post 会打印正文，聊天改用 Mbed TLS 的安全连接，验证信任链、主机名及证书日期。设备 Token 由被忽略的本地头文件提供，模型 Key 留在后端。
+- 使用实际 SDK cJSON、上游 Mbed TLS 2.28.9 和本机 TLS 服务。两次聊天请求与会话复用通过，拒绝错误证书主机名后未发送业务请求。信箱 formal、无网络适配器、mock 三项通过。
+- scripts/doctor.ps1 和 scripts/build.ps1 因本机未配置 SIFLI_SDK_ROOT 停止。当前没有可识别的板卡串口，设备 IP、目标固件内存和显示未验收，Windows relay 的设备侧 GATT 仍需正式接入。构建与真机验收步骤见 docs/watch-ai-https.md。
+
+## 2026-12-08 - 手表蓝牙聊天与 Web 生图联调准备
+
+- 将手表信箱接到 BLE Sync v1 聊天适配。原诊断服务保留，实验聊天服务按配置注册，支持订阅与能力握手、分片与 NACK、连接切换隔离和 UI 请求编号核对。Windows relay 增加固定回复探针、空闲等待、有限重连及 MTU 上限。
+- C 主机 GATT 桩测试通过默认 MTU 23、缺片重传、重连与请求编号校验。Windows relay 25 项通过。Web 当前 main 的生图任务、官方形象审批、资产业务集成共 31 项使用模拟供应商通过。没有发起付费模型调用。
+- 新增 VELAPET_AI_SDK_LIB_CHECK 供编译 webclient、Mbed TLS、cJSON 使用，不打开直连聊天。运行 doctor 和 build 均因本机未配置锁定 SDK 而停止。未检测到串口，尚未构建或烧录真机。ESP-01S 端到端聊天按本轮范围暂缓。
+- 会同组员一确认锁定 SDK、工具链和板卡，再与组员三按 docs/watch-ble-lab.md 验收。实验 GATT 联调只用固定文本，待验证可信配对后再使用真实内容。
+

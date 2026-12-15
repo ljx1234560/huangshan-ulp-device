@@ -1,4 +1,7 @@
 #include "ble_service.h"
+#if defined(VELAPET_AI_BLE_CHAT) && !defined(VELAPET_UI_AI_MOCK)
+#include "vp_ble_chat_gatt.h"
+#endif
 
 #include <stdint.h>
 #include <string.h>
@@ -304,8 +307,16 @@ static void velapet_ble_worker(void *parameter)
     rt_uint32_t event;
 
     (void)parameter;
-    while (rt_mb_recv(g_ble_state.mailbox, &event, RT_WAITING_FOREVER) == RT_EOK)
+    while (1)
     {
+#if defined(VELAPET_AI_BLE_CHAT) && !defined(VELAPET_UI_AI_MOCK)
+        rt_err_t received = rt_mb_recv(g_ble_state.mailbox, &event, rt_tick_from_millisecond(15));
+        vp_ble_chat_gatt_poll();
+#else
+        rt_err_t received = rt_mb_recv(g_ble_state.mailbox, &event, RT_WAITING_FOREVER);
+#endif
+        if (received != RT_EOK)
+            continue;
         if (event == BLE_POWER_ON_IND)
         {
             g_ble_state.powered = 1U;
@@ -316,6 +327,9 @@ static void velapet_ble_worker(void *parameter)
             rt_kprintf("[ble-test] stack=PASS\n");
             if (velapet_ble_register_service() == RT_EOK)
             {
+#if defined(VELAPET_AI_BLE_CHAT) && !defined(VELAPET_UI_AI_MOCK)
+                (void)vp_ble_chat_gatt_register();
+#endif
                 velapet_ble_start_advertising();
             }
         }
@@ -326,6 +340,9 @@ int velapet_ble_event_handler(uint16_t event_id, uint8_t *data, uint16_t len, ui
 {
     (void)len;
     (void)context;
+#if defined(VELAPET_AI_BLE_CHAT) && !defined(VELAPET_UI_AI_MOCK)
+    vp_ble_chat_gatt_event(event_id, data);
+#endif
 
     switch (event_id)
     {

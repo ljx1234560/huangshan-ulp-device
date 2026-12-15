@@ -1,5 +1,7 @@
 # VelaPet AI backend
 
+See [聊天信箱与生图联调](../../docs/ai-main-integration-handoff.md) for local image configuration and API paths.
+
 This is the product-owned, text-chat subset migrated from the historical member
 five delivery. The model API key stays here; firmware receives only a distinct
 device token and calls `POST /api/v1/chat`.
@@ -52,5 +54,14 @@ The current account inspection on 2026-10-25 listed `mimo-v2.6-flash`,
 specific and may change. The backend default is therefore configuration, not a
 guarantee of entitlement.
 
-This slice intentionally omits image generation. It must not be reintroduced
-until text chat, board IP transport, storage, and image decoding are proven.
+The default chat provider is now DeepSeek. The desktop prototype also supports
+bounded conversation history and photo jobs (demo or configured Seedream).
+These host features do not prove board networking, storage, fonts, or image decoding.
+
+The wearable image API accepts up to two processing jobs and four waiting jobs
+in one backend process. A new submission returns HTTP 202 and a job ID. Poll
+the job until it succeeds or fails. A repeated idempotency key with the same
+image and style returns the existing job, even when at capacity. New jobs get
+HTTP 429 with Retry-After while the queue is full. Run one server process
+against each data directory. Interrupted jobs are marked failed after a
+restart and are not automatically sent to the provider again.

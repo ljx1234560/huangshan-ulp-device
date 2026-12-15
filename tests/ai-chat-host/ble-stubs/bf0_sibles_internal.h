@@ -1,0 +1,1 @@
+/* No private stack entry points are called by the chat service. */
