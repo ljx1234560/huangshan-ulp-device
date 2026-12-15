@@ -19,16 +19,17 @@ int ui_pose_frames_ready(void)
 
 /* 每帧停留时长表（ms）：缓入缓出节奏（11-29 割裂感修复）。
  * 落点帧停长、过渡帧快——均匀硬切让每处帧间突变同等刺眼，
- * 节奏化后动画有"弹性"。呼吸曲线：吸气快（0→3px 六步共 1.32s）、
- * 呼气慢（3→0px 六步共 1.68s），3s 周期对齐整图版；12 帧 0.5px
- * 步进亚像素渐变，相邻最大差 0.5px 无台阶（11-29 二阶段升级）。
+ * 节奏化后动画有"弹性"。呼吸曲线：吸气快（0→3px 三步共 0.66s）、
+ * 顶部屏息（0.66s）、呼气慢（3→0px 三步共 0.84s）、底部休息
+ * （1.34s），3s 周期对齐整图版；12 帧整像素位移序列（12-15 重影
+ * 修复：0.5px 亚像素=上下两行 50% 混合，卡通描边重影，已废）。
  * 表长度必须 >= 各动作帧数（count_table），多余项不会被读取。 */
 static const uint16_t g_dur_default_breathe[] = {220, 220, 220, 220, 220, 220, 280, 280, 280, 280, 280, 280};
 static const uint16_t g_dur_default_happy[] = {180, 120};
-/* 跳舞 12 帧 = 6 关键帧 + 6 补间帧（make-dance-tweens.js 环形闭合）：
- * K 80ms 关键姿态停留 / T 40ms 快速带过（半透明叠加=运动模糊），
- * 720ms/圈 x 3 圈 ~= 2.16s。 */
-static const uint16_t g_dur_default_dance[] = {80, 40, 80, 40, 80, 40, 80, 40, 80, 40, 80, 40};
+/* 跳舞 6 关键帧 x 100ms 硬切（12-15 重影修复：原 12 帧 = 6 关键 +
+ * 6 blend 补间，补间 = 两姿态各 50% 叠加 = 双重曝光，已删；
+ * 600ms/圈 x 3 圈 ~= 1.8s。更平滑路线 = AI 生图真中间帧，待额度拍板）。 */
+static const uint16_t g_dur_default_dance[] = {100, 100, 100, 100, 100, 100};
 static const uint16_t g_dur_default_cheer[] = {200, 90, 140};
 
 static const uint16_t *const g_durations[UI_SKIN_COUNT][UI_POSE_ACTION_COUNT] = {

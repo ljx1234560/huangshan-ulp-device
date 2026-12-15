@@ -93,7 +93,7 @@ static void fade_ready_cb(lv_anim_t *a)
 /* ---------------- 姿态帧分支：帧组就绪时部位动优先于整图变换 ---------------- */
 
 /* 各动作统一回退时长（ms）：皮肤无节奏表（ui_pose_durations 返回 NULL）时
- * 使用。呼吸 12 帧亚像素渐变 3s 周期均摊 250ms；跳舞/开心/欢呼与节奏表
+ * 使用。呼吸 12 帧整像素渐变+屏息节奏 3s 周期均摊 250ms；跳舞/开心/欢呼与节奏表
  * 总量一致。注意：ms 是帧停留时间而非切换频率——呼吸若按高频切换会变成
  * 整图抖动（11-29 真机教训）；缓入缓出的逐帧节奏见 ui_pose_frame.c 的
  * g_durations。 */
@@ -102,7 +102,7 @@ static uint16_t pose_frame_ms(ui_pose_action_t action)
     switch (action)
     {
     case UI_POSE_DANCE:
-        return 60U; /* 12 帧 x 60ms x 3 圈 ~= 2.16s（节奏表 80/40 均摊 60） */
+        return 100U; /* 6 关键帧 x 100ms x 3 圈 ~= 1.8s（与节奏表一致） */
     case UI_POSE_HAPPY:
         return 150U; /* 2 帧 x 150ms x 2 轮 = 0.6s，与整图版节奏一致 */
     case UI_POSE_CHEER:

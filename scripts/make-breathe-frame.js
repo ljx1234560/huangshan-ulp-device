@@ -7,14 +7,16 @@
  * 呼吸动作的本质只是"身体轻微上移"，程序化实现：主图角色 bbox 区域整体
  * 上移 dy 像素，区域外背景零改动——帧间差异仅角色位移，零风格漂移。
  *
- * 渐变模式（默认，11-29 割裂感修复；同日二阶段升级亚像素）：
+ * 渐变模式（默认，11-29 割裂感修复）：
  * 两帧硬切（正常↔上移3px）每 1.5s 跳变一次，无中间过渡，真机观感割裂。
- * 先改 6 帧整像素渐变，仍余 1px 台阶感；现 12 帧 0.5px 步进正弦序列
- * （垂直双线性插值），配合 ui_pose_durations 每帧停留（吸气 220ms
- * 呼气 280ms，3s 周期），像素级同源、零漂移、无台阶。
- * 帧 1 = 主图（0px，breathe_1 由 process-pose-frames.js 复制），
- * 本脚本输出 breathe_2..12（0.5,1,1.5,...,3,...,1,0.5 px）。
- * 每帧独立从主图出发，不做增量。
+ * 曾用 12 帧 0.5px 步进亚像素（垂直双线性插值）——12-15 真机反馈重影：
+ * 0.5px 位移 = 上下两行各 50% 混合，卡通深色描边被混成双线软边
+ * （重影帧每帧停留 220-280ms，非常显眼）。改整像素位移序列：
+ * 0→1→2→3→屏息→3→2→1→0→休息，1px 步进零混合、轮廓锐利，
+ * 顶/底停留帧自然形成"屏息/休息"节奏。帧 1 = 主图（0px），
+ * 本脚本输出 breathe_2..12（1,2,3,3,3,2,1,0,0,0,0 px）；
+ * dy=0 帧 = 主图字节复制（gen-pose-rgb565.py 按字节指纹复用主图
+ * dsc，零闪存成本）。每帧独立从主图出发，不做增量。
  *
  * 单帧模式（兼容）：node scripts/make-breathe-frame.js <skin> <dy>
  * 只输出 breathe_2.jpg（位移 dy px）。
@@ -40,11 +42,12 @@ catch (e)
 
 const REPO = path.resolve(__dirname, '..');
 
-/* 渐变呼吸序列：帧 2..12 的上移量（px，支持 0.5 步进亚像素），帧 1 = 主图 0px。
- * 12 帧正弦采样 0→3→0，相邻最大差 0.5px（11-29 割裂感修复二阶段：
- * 整像素 1px 步进仍有台阶感，半像素双线性插值消除）。
- * 循环衔接 0.5px→0px 平滑；升程 220ms/帧呼气 280ms/帧共 3s。 */
-const GRADIENT_DY = [0.5, 1, 1.5, 2, 2.5, 3, 2.5, 2, 1.5, 1, 0.5];
+/* 渐变呼吸序列：帧 2..12 的上移量（px，仅整数），帧 1 = 主图 0px。
+ * 12 帧 0→3→0：吸气三步 + 顶部屏息三帧 + 呼气三步 + 底部休息五帧
+ * （配 ui_pose_durations 吸气 220ms/呼气 280ms 共 3s 周期）。
+ * 12-15 重影修复：0.5px 亚像素 = 50% 行混合，卡通描边重影，已废；
+ * 整数位移零混合，循环衔接 f12(0)→f1(0) 无跳变。 */
+const GRADIENT_DY = [1, 2, 3, 3, 3, 2, 1, 0, 0, 0, 0];
 
 /* ---- 主体掩码（12-15 割裂感根治）----
  * 旧 bbox 矩形位移的缺陷：外扩矩形内的一切（背景装饰/雪花/白块）都随
@@ -213,8 +216,9 @@ function petBBox(img)
 }
 
 /* 在副本上生成上移 dy 的帧：掩码内主体位移，掩码外零改动。
- * dy 支持半像素（0.5 步进）：垂直双线性插值 dst=(1-f)·src(y+n)+f·src(y+n+1)，
- * 纯亚像素位移无鬼影；整像素时退化为直接位移。
+ * dy 支持半像素（0.5 步进）：垂直双线性插值 dst=(1-f)·src(y+n)+f·src(y+n+1)。
+ * 注意（12-15 重影教训）：半像素 = 上下两行 50% 混合，卡通描边会重影，
+ * 常规序列只用整数 dy；插值能力保留仅作实验用途。
  * 每（帧, 像素）独立取自主图，避免多次位移的误差累积。 */
 async function makeShiftFrame(mainImg, mask, dy, outPath)
 {
@@ -256,7 +260,7 @@ async function makeShiftFrame(mainImg, mask, dy, outPath)
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     img.quality(90);
     await img.writeAsync(outPath);
-    console.log(`OK: ${outPath} (上移 ${dy}px${frac > 0 ? ' 亚像素插值' : ''})`);
+    console.log(`OK: ${outPath} (上移 ${dy}px${frac > 0 ? '，含' + frac + ' 亚像素混合（实验）' : ''})`);
 }
 
 async function main()
@@ -295,12 +299,20 @@ async function main()
         return;
     }
 
-    /* 渐变模式：输出 breathe_2..12（0.5..3..0.5 px） */
+    /* 渐变模式：输出 breathe_2..12（1,2,3,3,3,2,1,0,0,0,0 px） */
     const outDir = path.join(REPO, 'assets', 'poses', skin);
     for (let i = 0; i < GRADIENT_DY.length; i++)
     {
         const dy = GRADIENT_DY[i];
         const outPath = path.join(outDir, `breathe_${i + 2}.jpg`);
+        if (dy === 0)
+        {
+            /* 停留帧 = 主图字节复制：gen-pose-rgb565.py 按字节指纹复用
+             * 主图 dsc，零闪存成本，且与主图/循环衔接逐位一致。 */
+            fs.copyFileSync(mainPath, outPath);
+            console.log(`OK: ${outPath} (0px，主图字节复制)`);
+            continue;
+        }
         await makeShiftFrame(mainImg, mask, dy, outPath);
     }
     console.log(`OK: 渐变呼吸序列 ${GRADIENT_DY.length} 帧（帧1=主图 0px 由管线复制）`);
