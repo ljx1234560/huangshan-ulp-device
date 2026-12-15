@@ -19,6 +19,7 @@ typedef enum
     VP_MSG_ACK = 0x11,
     VP_MSG_NACK = 0x12,
     VP_MSG_GET_PET_SNAPSHOT = 0x20,
+    VP_MSG_CHAT_RESULT = 0x30,
     VP_MSG_PING = 0x7e,
     VP_MSG_CANCEL = 0x7f,
     VP_MSG_PROTOCOL_INFO = 0x81,
@@ -27,6 +28,7 @@ typedef enum
     VP_MSG_HISTORY_RECORDS = 0x90,
     VP_MSG_SYNC_COMPLETE = 0x91,
     VP_MSG_PET_SNAPSHOT = 0xa0,
+    VP_MSG_CHAT_REQUEST = 0xb0,
     VP_MSG_ERROR = 0xe0
 } vp_message_type_t;
 

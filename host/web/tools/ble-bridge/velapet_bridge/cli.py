@@ -4,6 +4,8 @@ import argparse
 import asyncio
 import getpass
 import logging
+import os
+from pathlib import Path
 import sys
 
 from .api import ApiClient
@@ -24,6 +26,12 @@ def parser() -> argparse.ArgumentParser:
     sync.add_argument("--serial", required=True, help="expected serial; checked again after BLE connect")
     sync.add_argument("--client-id", default="windows-ble-bridge")
     sync.add_argument("--attempts", type=int, default=3)
+    chat = commands.add_parser("chat", help="relay watch AI requests to the local AI backend")
+    chat.add_argument("--address", required=True)
+    chat.add_argument("--serial", required=True)
+    chat.add_argument("--api-url", default="http://127.0.0.1:8000")
+    chat.add_argument("--probe", action="store_true", help="return a fixed GATT result without HTTP")
+    chat.add_argument("--attempts", type=int, choices=range(1, 6), default=3)
     return root
 
 
@@ -34,6 +42,18 @@ async def run(args: argparse.Namespace) -> int:
         for item in devices:
             print(f"已发现设备 name={item.name} address={item.address} rssi={item.rssi}")
         return 0 if devices else 2
+
+    if args.command == "chat":
+        from .chat import ChatBridgeRunner, LocalTransportProbe
+        if args.probe:
+            relay = LocalTransportProbe()
+        else:
+            sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "ai-backend"))
+            from velapet_backend.chat_relay import ChatRelayClient
+            token = os.getenv("VELAPET_RELAY_TOKEN") or getpass.getpass("AI backend device token: ")
+            relay = ChatRelayClient(args.api_url, token)
+        await ChatBridgeRunner(BleakTransport(args.address), relay, args.serial).serve_with_reconnect(args.attempts)
+        return 0
 
     password = getpass.getpass("VelaPet 密码（仅用于本次授权，不保存）: ")
     api = await ApiClient.authorize(args.api_url, args.email, password, args.serial, args.client_id)

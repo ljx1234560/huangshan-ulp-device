@@ -1066,6 +1066,7 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 - Built with both skin and pose flags: trial `main.bin` 3,741,824 bytes, SHA-256 `FC23EC43F4015196D28136A45BDE5FFABA3F63FAB5050D39EC5482A73EBCE539`; the merged worktree rebuild produced the same size and SHA-256 `AEFC990F69537FDB192A913444568F7DDC7C2258AD5617B4AD128157C6E6F6D2`. COM8 trial flash verification passed; bounded boot showed UI PASS, LCD ON, BLE advertising PASS and no EPIC assertion. One injected tap gave `PET_TAP1` and `ui_status=PASS`.
 - The user observed smooth idle breathing and acceptable double-tap dancing without cropping. Merged the front-end commit into a new verified baseline, preserving the previous `02a649b` branch for recovery. Main and Wi-Fi integration were not changed.
 
+
 ## 2026-12-01 - Stage official Fufu Web generation and firmware handoff boundary
 
 ### Goal and scope
@@ -1100,3 +1101,112 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 - The generated image and the watermarked, rights-unconfirmed reference remain private local files and are not part of the Git worktree.
 - This acceptance proves the Web/database/provider/review/source-download chain. It does not establish formal asset usage rights, 220×176/120×96 JPG conversion, device file transport, BLE/OTA delivery, Flash replacement, or SF32LB52 display validation.
 - The appearance registry remains v1.1 with five formal skins. `christmas` still has no frozen formal display name, firmware constant, or verified asset and was not invented or added to firmware.
+
+
+
+## 2026-11-17 - 冻结 UI 聊天信箱并接入方舟生图
+
+### 修改
+- 核对 main 5863e0a 的前端答疑；保留 ui_ai_bridge.h。正式模式由 AI 线程按值取件和回填，使用 UI 请求 ID，携带提交时的业务快照；修正未就绪时收单、切页后残留回包的问题。
+- 新增 vp_net_chat 适配器入口和 Windows 中继可复用的后端 REST 客户端。硬件适配器缺省为空。
+- 接入 SeedreamProviderClient，读取方舟配置并兼容旧模型变量。生成图解码、原子写入后发布 SHA-256 清单；下载前复核大小与 SHA-256。
+
+### 验证
+- 后端 pytest 33 项通过；模拟方舟 200、三种产物下载和同长度篡改已覆盖。临时回环 HTTP smoke 的鉴权、降级、REST 中继通过，无真实模型调用。
+- scripts/test-ai-mailbox.ps1 两种模式通过；scripts/test-unit.ps1 通过 core 5 例与 service 6 例。
+- 运行 doctor 和完整构建时均因本机缺少锁定的 SiFli SDK 配置而停止。未烧录。当前 main 缺硬件组已跑通的 BLE 中继与固件源码，真机 BLE 和图片落盘仍待联调。
+
+
+## 2026-11-24 - 共同仓库交付、真实 ARK 生图与 BLE 聊天中继
+
+- 将 de0deed 生图及聊天代码推至共同仓库 member-4/cloud-ui-seedream 分支，并同步 main 5eb4239。变更日志冲突以追加方式保留双方内容。
+- 真实调用一次 doubao-seedream-5-0-pro-260628，HTTP 200，耗时 66.24 秒。1024×1024 图片下载 137085 字节，解码及 SHA-256 校验成功。签名 URL 和图片仅存本机 test-results，不将模型 Key 或签名下载地址提交到 Git。
+- 新增一次调用工具 live_image_check.py，URL 响应后下载并校验图像。
+- 复用 host/web/tools/ble-bridge 的 v1 分片和 4 条/64 KiB 重组队列，新增 chat CLI、聊天消息映射、HTTP 中继、UI ID 回填、重复结果缓存与按片 NACK 重发。新增 ai_chat_v1 扩展需端侧联合评审。
+- 桥接 24 项测试通过，含现有 21 项及聊天默认 MTU、乱序重组、重复请求、NACK、local_fallback、HTTP 超时用例。
+- 当前没有连接或烧录开发板。新 GATT、设备聊天编码和能力位尚需集成，真机链路待验收。完整固件构建依赖未配置的锁定 SiFli SDK。
+
+## 2026-12-01 - 组员四进度确认与署名迁移
+- 按用户要求以 GitHub 账号 36tar 署名。交付代码通过 GitHub API 逐提交重放到 main 184d4dc，保留原历史本地备份。变更日志与 BLE README 冲突保留双方内容。
+- 新增 docs/member4-progress-2026-12-01.md，列明端侧真实适配器、网络库启用、离线兜底及生图等待队列尚未完成。真机完成率不以主机测试代替。
+- 当前电脑没有配置锁定 SiFli SDK，完整固件构建受阻。本次未操作开发板或调用付费模型。
+
+- 本次复测：后端 33 项、BLE relay 24 项、C 信箱 formal/mock、core 5/service 6/motion 7 例均通过，HTTP smoke 的 auth/fallback/relay PASS。完整 build.ps1 因 SIFLI_SDK_ROOT 未配置停止。
+
+## 2026-12-01 - 手表聊天离线回复
+
+- 工作线程在未配置网络适配器时也可启动。没有连接或请求超时时，按请求类型生成本地话术，通过原信箱回填。界面使用通用的离线降级提示。
+- 主机执行 scripts/test-ai-mailbox.ps1，formal、无适配器和 mock 均通过。补测提交前断网、提交后掉线、超时和无效响应。目标板固件和中文显示仍待真机验证。
+
+## 2026-12-01 - 伏伏皮肤人设与手表生图队列
+
+- 按外观字典为伏伏的日常、晨跑、火花、星夜、泡泡编写系统提示词。聊天后端按 context.current_skin 选择，AI 定制皮肤回到日常，保留旧客户端显式人设与会话兼容。
+- Web 后端保留已有数据库队列。设备 API 新增两条并行处理和四条等待容量，保留设备 Token 鉴权、幂等、文件大小与 SHA-256 检查。满载返回 429，重启中断不自动重发模型请求。
+- 后端 40 项测试及回环 HTTP 冒烟通过。改动包含产品接口真实模型冒烟工具，用于独立验证设备聊天及生图提交、等待和下载。固件 doctor/build 仍因锁定 SDK 未配置而无法进入目标板编译。
+- 从设备产品接口实测一次 deepseek-flash 星夜对话，HTTP 200、source=deepseek。一次 Seedream 生图提交 HTTP 202，queued → processing → succeeded，三张 PNG 均获鉴权下载并通过尺寸和 SHA-256 校验。此验证在电脑执行，真机传输和显示待验收。
+
+## 2026-12-01 - 手表 AI 直连 HTTPS 适配
+
+- 手表工作线程可通过可选的直连适配器调用设备聊天 API。cJSON 编码当前皮肤和业务快照，按会话 ID 续聊，结果仍通过原信箱交给 UI。
+- 在具备 SAL IP 连接的配置启用 VELAPET_AI_HTTP，选择 cJSON、Mbed TLS、WebClient。固定 SDK 的 webclient_post 会打印正文，聊天改用 Mbed TLS 的安全连接，验证信任链、主机名及证书日期。设备 Token 由被忽略的本地头文件提供，模型 Key 留在后端。
+- 使用实际 SDK cJSON、上游 Mbed TLS 2.28.9 和本机 TLS 服务。两次聊天请求与会话复用通过，拒绝错误证书主机名后未发送业务请求。信箱 formal、无网络适配器、mock 三项通过。
+- scripts/doctor.ps1 和 scripts/build.ps1 因本机未配置 SIFLI_SDK_ROOT 停止。当前没有可识别的板卡串口，设备 IP、目标固件内存和显示未验收，Windows relay 的设备侧 GATT 仍需正式接入。构建与真机验收步骤见 docs/watch-ai-https.md。
+
+## 2026-12-08 - 手表蓝牙聊天与 Web 生图联调准备
+
+- 将手表信箱接到 BLE Sync v1 聊天适配。原诊断服务保留，实验聊天服务按配置注册，支持订阅与能力握手、分片与 NACK、连接切换隔离和 UI 请求编号核对。Windows relay 增加固定回复探针、空闲等待、有限重连及 MTU 上限。
+- C 主机 GATT 桩测试通过默认 MTU 23、缺片重传、重连与请求编号校验。Windows relay 25 项通过。Web 当前 main 的生图任务、官方形象审批、资产业务集成共 31 项使用模拟供应商通过。没有发起付费模型调用。
+- 新增 VELAPET_AI_SDK_LIB_CHECK 供编译 webclient、Mbed TLS、cJSON 使用，不打开直连聊天。运行 doctor 和 build 均因本机未配置锁定 SDK 而停止。未检测到串口，尚未构建或烧录真机。ESP-01S 端到端聊天按本轮范围暂缓。
+- 会同组员一确认锁定 SDK、工具链和板卡，再与组员三按 docs/watch-ble-lab.md 验收。实验 GATT 联调只用固定文本，待验证可信配对后再使用真实内容。
+
+## 2026-12-15 - BLE 单会话连续连接验证
+
+### 目标与范围
+- 以同一会话持续可读为目标，断线后恢复不计连续通过。仅测试诊断通道。
+
+### 决策与修改
+- 原硬件工作树仅追加本日志，另在忽略目录 test-results 放置 ble-link.py、ble-awake.py。用串口当日地址直接连接并持有单个 BleakClient，约每 10 秒一次非缓存读取，起始 8 次后每 12 次记一行。异常退出连接上下文后会退避重试，计数重新开始。
+- 经用户确认临时阻止电脑空闲睡眠，进程结束、检测到断线或日志停更超过 160 秒即释放。不改变永久电源设置。
+
+### 验证
+- scripts/ports.ps1 确认 CH340，scripts/serial-command.ps1 -Port COMx -Command 'ble_test' 初始 connected=0。scripts/ble-scan.py --seconds 12 --name VelaPet-BLE 未发现目标。依次执行 ble_test stop/start、一次 RTS 复位、经确认关闭再开启电脑蓝牙。扫描未发现目标，按板端地址直连成功。
+- 本机虚拟环境运行 python test-results/ble-link.py <当日地址>、python test-results/ble-awake.py <连接进程PID>。15:54:57 首次读取成功，15:58:52 第 24 次成功，15:57:23 至 15:59:59 串口观察起止均 connected=1，期间未见断开或重新连接事件。主机日志未见首次成功后的异常或重连。
+- 核对试烧版 ble_service.c，300 秒超时只停止广播。未改固件，无需构建，未测试 AI、写入、强制断开或长时间运行。
+
+### 最终状态与风险
+- 12 月 8 日固件，未写 Flash。调试串口已释放，电脑蓝牙开启，BLE 诊断连接及临时防睡眠程序保持运行。需要主动结束时在仓库根目录执行 New-Item -ItemType File -Path test-results/ble-link.stop，后续再启动前需移除停止标记。
+- 无法保证无线零中断。建议持续检查 ble-link.log，断线、错误或计数重置需单独记录。防睡眠增加耗电。
+
+## 2026-12-15 - 六皮肤固件扬声器真机测试
+
+### 目标与范围
+- 组员一及集成负责人复核本地扬声器播放，保留 UI 和 BLE，不启用蓝牙音频。用户确认 SPK、供电及跳线，授权备份并仅烧录主程序。
+
+### 决策与修改
+- 旧镜像 help 仅有无自动清理的 codec_hp_sin1k_test，未使用。保留试烧工作树 test-results/pose-merge-c1fd074 原有 UI 修复，在该工作树 project/proj.conf 启用 HCPU 音频，src/SConscript 纳入从产品仓库同路径复用的 src/diagnostics/speaker_test.c。未更改接口，未提交。
+- 烧录前复制并核对本地旧主程序 releases/pre-speaker-20261215-c1fd074-main.bin，SHA256 C84696DC526097495D285FF96496058600249A4FDA0D8C7C9CA759EF5685D96E，匹配上次烧录记录，非本次 Flash 回读。
+
+### 验证
+- scripts/ports.ps1 确认 CH340，scripts/serial-command.ps1 -Port COMx -Command 'ble_test' 确认已连接。试烧工作树 scripts/doctor.ps1 在沙箱遇 DLL 错误，本机通过。scripts/build.ps1 -Jobs 8 完整构建通过，保留 SDK 链接警告。确认皮肤及动作开关和资源编译，主程序 6264940 字节，SHA256 63CB7A52745BDF3E197AC9EADB63748575DBCAA47D82859A1AAA73D3E891A9D2。
+- sftool -p COMx -c SF32LB52 -m nor write_flash --verify <main.bin>@0x12020000 通过，未写引导程序与分区表。ui_status PASS。烧录中断旧 BLE 会话并释放临时防睡眠，16:06:44 恢复 GATT 读取。
+- scripts/serial-command.ps1 -Port COMx -Command 'speaker_test' -ReadSeconds 5 输出 MANUAL_CONFIRM，1 kHz、16 kHz 单声道、1500 ms，audio_close done，随后 ble_test connected=1。
+
+### 最终状态与风险
+- 用户人工确认听到清晰连续的测试音，本地扬声器短音验收通过。音频已关闭，串口释放，保留六皮肤音频测试固件和 BLE 后台连接，恢复后连续 8 次读取成功。未测试长音频、语音播报或音质指标，后续可验证短语音播放。原临时防睡眠按旧会话结束释放。
+
+## 2026-12-15 - 集成手表、硬件、Web 中继与 AI 后端
+
+### 目标与范围
+- 以 c6258cd 为基础，合入组员二 adfd905 和组员四 24f22e4。项目负责人授权本轮测试通过后合入 main，再由各线复核。未发布镜像。
+
+### 决策与修改
+- 保留六皮肤 UI 和两个图像开关。接入 HCPU 音频、扬声器、麦克风、语音采集和中继。默认使用本地回复与四字节诊断，实验 BLE Sync v1、旧 20 字节中继、串口中继及 HTTPS 互斥，避免多个消费者争抢 UI 请求。
+- 保留新版 AI 后端、Web BLE 协议、中继和资产处理，并从旧 PR #1 的 5013cd6 提取三个桌面工具。两侧开发日志均保留。更新进度与构建交接说明，不引入旧备份分支、环境配置、构建产物或设备录音。
+
+### 验证
+- git fetch origin、git worktree list、git diff、git rev-list 和 gh pr list 核对分支。在独立工作树运行 scripts/doctor.ps1 通过。git checkout-index 导出短英文路径快照运行 scripts/build.ps1 -Jobs 10 通过，默认 main.bin 6269692 字节。分别单独启用 CONFIG_VELAPET_AI_BLE_CHAT、CONFIG_VELAPET_LEGACY_BLE_RELAY、CONFIG_VELAPET_SERIAL_RELAY 并运行 scripts/build.ps1 -Jobs 12 均通过。保留 SDK 链接警告。
+- scripts/test-unit.ps1 通过 5/6/7 组，node scripts/test-frame-durations.js 通过 56 项，scripts/test-ai-mailbox.ps1 三种模式通过。scripts/test-watch-ble.ps1 -CJsonDir <SDK-cJSON> 通过。python scripts/test-watch-https.py --cjson-dir <SDK-cJSON> --mbedtls-source <上游源码> 用厂商移植版缺 timing_alt.h，改按脚本要求使用上游 Mbed TLS v2.28.10 后通过。
+- scripts/test-ai-backend.ps1 通过 40 项，保留 TestClient 弃用警告。host/ai-backend/tools 下 smoke_http.py、desktop_smoke.py、export_default_pets.py 通过。host/web/tools/ble-bridge 下 python -m pytest -q tests 通过 25 项。python -m unittest discover -s host/local-asr/tests 通过 7 项，python host/ble-ai-bridge/current_bridge.py --self-test 通过。
+
+### 最终状态与风险
+- 未烧录、未操作蓝牙、未调用付费模型。新集成固件仍待 UI、音频、BLE 和语音真机回归。请组员一复核音频与传输，组员二复核聊天 UI，组员三、四复核 BLE 协议、vp_net_chat 与后端兼容性。

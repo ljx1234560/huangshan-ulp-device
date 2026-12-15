@@ -24,7 +24,8 @@ static const char *const g_skin_ids[VELAPET_MAX_UNLOCKED_SKINS] =
     VELAPET_SKIN_SPORT_BLUE,
     VELAPET_SKIN_FLAME_RED,
     VELAPET_SKIN_STAR_PURPLE,
-    VELAPET_SKIN_RAINBOW
+    VELAPET_SKIN_RAINBOW,
+    VELAPET_SKIN_CHRISTMAS
 };
 
 static void copy_string(char *destination, size_t capacity, const char *source)
@@ -129,6 +130,10 @@ static void apply_level_reward(velapet_state_t *state)
     if (state->level >= 10U)
     {
         (void)velapet_unlock_skin(state, VELAPET_SKIN_STAR_PURPLE);
+    }
+    if (state->level >= 15U)
+    {
+        (void)velapet_unlock_skin(state, VELAPET_SKIN_CHRISTMAS);
     }
 }
 

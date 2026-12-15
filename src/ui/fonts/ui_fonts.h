@@ -18,6 +18,9 @@ extern "C" {
 extern const lv_font_t ui_font_cn_16;
 /* 20px：页面标题/宠物名 */
 extern const lv_font_t ui_font_cn_20;
+/* 12px 粒子符号字体：♥(U+2665) ★(U+2605) ☆(U+2606)，
+ * 生成命令见 scripts/gen-particle-font.sh（约 4KB，独立于中文字体）。 */
+extern const lv_font_t ui_font_particle;
 
 #ifdef __cplusplus
 }

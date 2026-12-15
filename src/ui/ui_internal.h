@@ -5,6 +5,7 @@
 #include "velapet_ui.h"
 #include "velapet_service.h"
 #include "ui_anim.h"
+#include "ui_particles.h"
 #include "ui_skin_image.h"
 
 typedef enum
@@ -37,6 +38,10 @@ void ui_apply_theme_to_page(lv_obj_t *page);
 /* 字体集中在此：内置中文字体子集就绪后，只改这里三个函数即可全量切换。 */
 const lv_font_t *ui_font_title(void);
 const lv_font_t *ui_font_body(void);
+
+/* 粒子符号字体（♥★☆，12px，scripts/gen-particle-font.sh 产物）。
+ * 聚合在此：ui_particles.c 与未来其他特效场景统一取用。 */
+const lv_font_t *ui_font_particle_12(void);
 
 lv_obj_t *ui_create_page(void);
 lv_obj_t *ui_create_title(lv_obj_t *parent, const char *title, int with_back);
