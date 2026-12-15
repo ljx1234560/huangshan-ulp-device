@@ -21,6 +21,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from normalize_bg import normalize_rgb565
+
 ROOT = Path(__file__).resolve().parent.parent
 POSES = ROOT / "assets" / "poses"
 SKINS = ROOT / "assets" / "skins"
@@ -94,13 +96,21 @@ def main() -> None:
         if p.exists():
             digests[skin] = hashlib.sha1(p.read_bytes()).hexdigest()
 
-    # 解码非主图帧
+    # 解码非主图帧（归一化 + 主图基准锁定）
     for skin in IDS:
+        ref = None
+        if digests.get(skin) and skin in ("default", "christmas"):
+            # 归一化后的主图作为锁定基准（与 gen-skin-rgb565.py 同配置）
+            ref = normalize_rgb565(
+                rgb565_bytes(SKINS / f"skin_{skin}.jpg", FULL), FULL[0], FULL[1], skin)
         for action, frames in poses.get(skin, {}).items():
             for idx, (n, name, _, sha) in enumerate(frames):
                 if digests.get(skin) == sha:
                     continue
                 data = rgb565_bytes(POSES / skin / name, FULL)
+                # 背景归一化：帧背景统一重写为页面背景场精确值（消除帧间
+                # 565 桶抖动 -> 播放时只有主体在动，不闪"图片矩形"）。
+                data = normalize_rgb565(data, FULL[0], FULL[1], skin, ref=ref)
                 frames[idx] = (n, name, data, sha)
 
     # 生成 .c：dsc + 三维帧表 + count 表

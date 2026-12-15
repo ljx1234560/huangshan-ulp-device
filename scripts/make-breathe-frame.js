@@ -46,6 +46,143 @@ const REPO = path.resolve(__dirname, '..');
  * 循环衔接 0.5px→0px 平滑；升程 220ms/帧呼气 280ms/帧共 3s。 */
 const GRADIENT_DY = [0.5, 1, 1.5, 2, 2.5, 3, 2.5, 2, 1.5, 1, 0.5];
 
+/* ---- 主体掩码（12-15 割裂感根治）----
+ * 旧 bbox 矩形位移的缺陷：外扩矩形内的一切（背景装饰/雪花/白块）都随
+ * 宠物一起动，JPEG 重编码噪声叠加后整帧逐帧微变——观感是"整张图在
+ * 播放"而非"宠物在动"。改为 flood 背景反选掩码（与 scripts/normalize_bg.py
+ * 同思路）：只有距背景场远的主体（含红帽/围巾等非黄色部位）位移，
+ * 背景/装饰/雪地逐像素静止。
+ * 掩码从主图计算一次，全部帧共用（每帧独立 clone 主图，掩码不变）。 */
+const BG_T2 = 40;      // flood 可通行距离上限（888 域欧氏）
+const EDGE_W = 10;     // 行端点采样宽度
+const DILATE_R = 2;    // 掩码膨胀半径（盖住主体边缘反锯齿带）
+const FEATHER_R = 2;   // 羽化半径（掩码边缘软过渡，防位移撕裂）
+
+function buildPetMask(img, box)
+{
+    const W = img.bitmap.width;
+    const H = img.bitmap.height;
+    const d = img.bitmap.data;
+
+    /* 每行左右端点中值色（抗主体贴边污染） */
+    const ends = [];
+    for (let y = 0; y < H; y++)
+    {
+        const l = [], r = [];
+        for (let x = 0; x < EDGE_W; x++)
+        {
+            const p = (y * W + x) * 4;
+            l.push([d[p], d[p + 1], d[p + 2]]);
+        }
+        for (let x = W - EDGE_W; x < W; x++)
+        {
+            const p = (y * W + x) * 4;
+            r.push([d[p], d[p + 1], d[p + 2]]);
+        }
+        const mid = a => a[Math.floor(a.length / 2)];
+        l.sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2]));
+        r.sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2]));
+        ends.push([mid(l), mid(r)]);
+    }
+    const oldAt = (y, x) =>
+    {
+        const [lc, rc] = ends[y];
+        const t = x / (W - 1);
+        return [lc[0] + (rc[0] - lc[0]) * t, lc[1] + (rc[1] - lc[1]) * t, lc[2] + (rc[2] - lc[2]) * t];
+    };
+
+    /* 距离场 + 四边 flood（d≤T2 连通 = 背景区） */
+    const isBg = new Uint8Array(W * H);
+    const dist = new Float32Array(W * H);
+    for (let y = 0; y < H; y++)
+    {
+        for (let x = 0; x < W; x++)
+        {
+            const p = (y * W + x) * 4;
+            const o = oldAt(y, x);
+            const dr = d[p] - o[0], dg = d[p + 1] - o[1], db = d[p + 2] - o[2];
+            dist[y * W + x] = Math.sqrt(dr * dr + dg * dg + db * db);
+        }
+    }
+    const q = [];
+    const seed = (x, y) =>
+    {
+        if (!isBg[y * W + x] && dist[y * W + x] <= BG_T2)
+        {
+            isBg[y * W + x] = 1;
+            q.push(x, y);
+        }
+    };
+    for (let x = 0; x < W; x++) { seed(x, 0); seed(x, H - 1); }
+    for (let y = 0; y < H; y++) { seed(0, y); seed(W - 1, y); }
+    while (q.length)
+    {
+        const y = q.pop(), x = q.pop();
+        if (x > 0) seed(x - 1, y);
+        if (x < W - 1) seed(x + 1, y);
+        if (y > 0) seed(x, y - 1);
+        if (y < H - 1) seed(x, y + 1);
+    }
+
+    /* 主体 = 背景反选 ∧ 宠物外扩 bbox：bbox 外的场景装饰（石头/树/礼物）
+     * 即使距背景场远也保持静止（它们不是宠物，不该跟着呼吸动）。 */
+    let m = new Float32Array(W * H);
+    for (let y = 0; y < H; y++)
+    {
+        for (let x = 0; x < W; x++)
+        {
+            const inBox = x >= box.minX - 12 && x <= box.maxX + 12 &&
+                          y >= box.minY - 30 && y <= box.maxY + 8;
+            m[y * W + x] = (!isBg[y * W + x] && inBox) ? 1 : 0;
+        }
+    }
+    for (let r = 0; r < DILATE_R; r++)
+    {
+        const e = new Float32Array(W * H);
+        for (let y = 0; y < H; y++)
+        {
+            for (let x = 0; x < W; x++)
+            {
+                let v = 0;
+                for (let dy = -1; dy <= 1; dy++)
+                {
+                    for (let dx = -1; dx <= 1; dx++)
+                    {
+                        const nx = Math.min(W - 1, Math.max(0, x + dx));
+                        const ny = Math.min(H - 1, Math.max(0, y + dy));
+                        v = Math.max(v, m[ny * W + nx]);
+                    }
+                }
+                e[y * W + x] = v;
+            }
+        }
+        m = e;
+    }
+    for (let r = 0; r < FEATHER_R; r++)
+    {
+        const e = new Float32Array(W * H);
+        for (let y = 0; y < H; y++)
+        {
+            for (let x = 0; x < W; x++)
+            {
+                let acc = 0, n = 0;
+                for (let dy = -1; dy <= 1; dy++)
+                {
+                    for (let dx = -1; dx <= 1; dx++)
+                    {
+                        const nx = Math.min(W - 1, Math.max(0, x + dx));
+                        const ny = Math.min(H - 1, Math.max(0, y + dy));
+                        acc += m[ny * W + nx]; n++;
+                    }
+                }
+                e[y * W + x] = acc / n;
+            }
+        }
+        m = e;
+    }
+    return m;
+}
+
 /* 明黄角色掩码 bbox（与 process-pose-frames.js 同逻辑） */
 function petBBox(img)
 {
@@ -75,60 +212,44 @@ function petBBox(img)
     return { minX, minY, maxX, maxY };
 }
 
-/* 在副本上生成上移 dy 的帧：区域内容上移，区域外零改动。
+/* 在副本上生成上移 dy 的帧：掩码内主体位移，掩码外零改动。
  * dy 支持半像素（0.5 步进）：垂直双线性插值 dst=(1-f)·src(y+n)+f·src(y+n+1)，
  * 纯亚像素位移无鬼影；整像素时退化为直接位移。
  * 每（帧, 像素）独立取自主图，避免多次位移的误差累积。 */
-async function makeShiftFrame(mainImg, box, dy, outPath)
+async function makeShiftFrame(mainImg, mask, dy, outPath)
 {
     const img = mainImg.clone();
     const W = img.bitmap.width;
     const H = img.bitmap.height;
 
-    /* 安全区域：外扩包住深棕耳尖与脚下阴影，边缘必须落在背景内 */
-    const x0 = Math.max(0, box.minX - 12);
-    const x1 = Math.min(W - 1, box.maxX + 12);
-    const y0 = Math.max(0, box.minY - 30);
-    const y1 = Math.min(H - 1, box.maxY + 8);
-
     const whole = Math.floor(dy);
     const frac = dy - whole;
-    if (y1 - y0 + 1 <= whole + 1)
+    if (H <= whole + 1)
     {
-        console.error(`FAIL: 区域高度不足以位移 ${dy}px`);
+        console.error(`FAIL: 高度不足以位移 ${dy}px`);
         process.exit(1);
     }
 
-    /* 区域内容上移：新(x,y) = 旧(x, y+dy)。亚像素时按 y+whole 与 y+whole+1
-     * 两行加权；y 超出 y1 时取主图延伸行，自然填补底部条带；
-     * 区域外像素保持主图原样（背景零漂移）。 */
+    /* 掩码位移：全帧垂直双线性位移值按主体掩码混合——掩码内只有宠物动，
+     * 掩码外（背景/装饰/雪地）逐像素保持主图原样，零漂移。 */
     const d = img.bitmap.data;
-    const region = [];
-    for (let y = y0; y <= y1; y++)
+    for (let y = 0; y < H; y++)
     {
-        const row = [];
-        for (let x = x0; x <= x1; x++)
-        {
-            const pA = (Math.min(y + whole, H - 1) * W + x) * 4;
-            const pB = (Math.min(y + whole + 1, H - 1) * W + x) * 4;
-            for (let c = 0; c < 4; c++)
-            {
-                row.push(d[pA + c] * (1 - frac) + d[pB + c] * frac);
-            }
-        }
-        region.push(row);
-    }
-    for (let y = y0; y <= y1; y++)
-    {
-        const row = region[y - y0];
-        for (let x = x0; x <= x1; x++)
+        for (let x = 0; x < W; x++)
         {
             const p = (y * W + x) * 4;
-            const q = (x - x0) * 4;
-            d[p] = Math.round(row[q]);
-            d[p + 1] = Math.round(row[q + 1]);
-            d[p + 2] = Math.round(row[q + 2]);
-            d[p + 3] = Math.round(row[q + 3]);
+            const a = (Math.min(y + whole, H - 1) * W + x) * 4;
+            const b = (Math.min(y + whole + 1, H - 1) * W + x) * 4;
+            const mv = mask[y * W + x];
+            if (mv <= 0)
+            {
+                continue; /* 背景区：主图原样 */
+            }
+            for (let c = 0; c < 3; c++)
+            {
+                const shifted = d[a + c] * (1 - frac) + d[b + c] * frac;
+                d[p + c] = Math.round(shifted * mv + d[p + c] * (1 - mv));
+            }
         }
     }
 
@@ -151,6 +272,14 @@ async function main()
         console.error('FAIL: 主图未检出角色 bbox');
         process.exit(1);
     }
+    const mask = buildPetMask(mainImg, box);
+    let maskSum = 0;
+    for (let i = 0; i < mask.length; i++) maskSum += mask[i];
+    if (maskSum < mask.length * 0.02)
+    {
+        console.error('FAIL: 主体掩码过小（flood 背景反选失败），检查主图背景');
+        process.exit(1);
+    }
 
     if (dyArg !== undefined)
     {
@@ -162,17 +291,17 @@ async function main()
             process.exit(1);
         }
         const outPath = path.join(REPO, 'assets', 'poses', skin, 'breathe_2.jpg');
-        await makeShiftFrame(mainImg, box, dy, outPath);
+        await makeShiftFrame(mainImg, mask, dy, outPath);
         return;
     }
 
-    /* 渐变模式：输出 breathe_2..6（1/2/3/2/1 px） */
+    /* 渐变模式：输出 breathe_2..12（0.5..3..0.5 px） */
     const outDir = path.join(REPO, 'assets', 'poses', skin);
     for (let i = 0; i < GRADIENT_DY.length; i++)
     {
         const dy = GRADIENT_DY[i];
         const outPath = path.join(outDir, `breathe_${i + 2}.jpg`);
-        await makeShiftFrame(mainImg, box, dy, outPath);
+        await makeShiftFrame(mainImg, mask, dy, outPath);
     }
     console.log(`OK: 渐变呼吸序列 ${GRADIENT_DY.length} 帧（帧1=主图 0px 由管线复制）`);
 }
