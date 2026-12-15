@@ -65,8 +65,13 @@ static void init_themes(void)
     }
 
     /* 颜色只是皮肤的一部分；最终形象由整帧 JPG 场景图承担。 */
+    /* default 背景 = 帧背景实测色：从 RGB565 产物（主图+呼吸/舞/旋代表帧）边缘
+     * 18624 像素统计，背景为纯色（众数 0xF75B 桶 30%）。页面与帧背景必须同色，
+     * 否则 220x176 帧块浮在页面上有色块感（硬件 12-15 反馈）。lv_color_hex 为
+     * 截断转换，与 gen-pose-rgb565.py 的 (r>>3)<<11|(g>>2)<<5|(b>>3) 同规则，
+     * 屏幕上逐位一致。 */
     g_themes[0] = (VelaPetTheme){"default",
-                                  lv_color_hex(0xF8F1FF), lv_color_hex(0xFFF7FB),
+                                  lv_color_hex(0xF7EBDE), lv_color_hex(0xF7EBDE),
                                   lv_color_hex(0xFFFFFF), lv_color_hex(0xFF8FC7),
                                   lv_color_hex(0x8BD8C7), lv_color_hex(0x344054),
                                   lv_color_hex(0xFFB6D8)};
@@ -90,9 +95,14 @@ static void init_themes(void)
                                  lv_color_hex(0xFFFFFF), lv_color_hex(0xFF9ECB),
                                  lv_color_hex(0x79D7C8), lv_color_hex(0x344054),
                                  lv_color_hex(0xFFD36E)};
-    /* 圣诞：雪白底 + 圣诞红主色 + 松树绿辅助 + 金星点缀（v1.2 新增主题）。 */
+    /* 圣诞：帧背景为对角渐变（左上蓝灰→右下暖白，从 RGB565 产物顶/底带各
+     * 1440 像素实测均值 0xC6D3E7→0xE7E3EF），页面垂直渐变无法复刻对角场。
+     * 取帧顶带均值作页面顶色（帧上缘零差），底色按"帧在页面 y≈0.49 处"外推
+     * （0xFFF7F7 暖白，帧底位置 565 桶差仅 G 通道 1 桶 ≈1.6%，不可见），帧
+     * 左右缘仍残留原对角渐变的轻微横向差——代码侧最优近似；若真机观感仍
+     * 明显，下一步再归一化帧背景为垂直渐变。 */
     g_themes[5] = (VelaPetTheme){"christmas",
-                                 lv_color_hex(0xFFF5F2), lv_color_hex(0xFFE8E0),
+                                 lv_color_hex(0xC6D3E7), lv_color_hex(0xFFF7F7),
                                  lv_color_hex(0xFFFFFF), lv_color_hex(0xE85442),
                                  lv_color_hex(0x6FBF73), lv_color_hex(0x3D2B2B),
                                  lv_color_hex(0xFFC94D)};
