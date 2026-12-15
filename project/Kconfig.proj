@@ -37,3 +37,13 @@ config VELAPET_AI_SDK_LIB_CHECK
     help
         Build the SDK libraries with a SAL profile for hardware integration.
         This does not open a network connection or enable HTTPS chat.
+
+config VELAPET_LEGACY_BLE_RELAY
+    bool "Lab only: legacy 20-byte BLE voice/chat relay"
+    depends on BLUETOOTH && !VELAPET_AI_HTTP && !VELAPET_AI_BLE_CHAT
+    default n
+
+config VELAPET_SERIAL_RELAY
+    bool "Lab only: USB serial voice/chat relay"
+    depends on !VELAPET_LEGACY_BLE_RELAY && !VELAPET_AI_HTTP && !VELAPET_AI_BLE_CHAT
+    default n

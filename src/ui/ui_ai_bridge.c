@@ -79,7 +79,12 @@ ui_ai_submit_t ui_ai_submit(ui_ai_kind_t kind, const char *utf8_text)
 #ifndef VELAPET_UI_AI_MOCK
     available = velapet_ai_chat_available();
     /* App snapshot belongs to the LVGL/main thread. Capture it before handing off. */
+#if defined(VELAPET_LEGACY_BLE_RELAY) || defined(VELAPET_SERIAL_RELAY)
+    /* Shell diagnostics may submit without touching the UI-owned snapshot. */
+    context = NULL;
+#else
     context = available ? velapet_service_snapshot() : NULL;
+#endif
 #endif
     UI_AI_LOCK();
     if (s_next_request_id == 0U)
@@ -100,7 +105,11 @@ ui_ai_submit_t ui_ai_submit(ui_ai_kind_t kind, const char *utf8_text)
     {
         result = UI_AI_SUBMIT_BUSY;
     }
-    else if (!available || context == NULL)
+    else if (!available
+#if !defined(VELAPET_LEGACY_BLE_RELAY) && !defined(VELAPET_SERIAL_RELAY)
+             || context == NULL
+#endif
+             )
     {
         result = UI_AI_SUBMIT_OFFLINE;
     }

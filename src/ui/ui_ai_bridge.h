@@ -87,8 +87,13 @@ void ui_ai_cancel_pending(void);
 int ui_ai_bridge_take_request(ui_ai_request_t *out);
 int ui_ai_bridge_push_result(const ui_ai_result_t *in);
 
+/* Only one lab relay may consume requests in place of the AI worker. */
+#if defined(VELAPET_LEGACY_BLE_RELAY) || defined(VELAPET_SERIAL_RELAY)
+void ui_ai_bridge_set_ready(int ready);
+#endif
+
 /* ---- 状态查询 ---- */
-/* 0 = 未接服务（真机） / 1 = 演示 mock / 2 = 服务已挂接（take 过至少一次） */
+/* 0 = 未接服务（真机） / 1 = 演示 mock / 2 = 传输服务就绪 */
 int ui_ai_mode(void);
 
 #ifdef __cplusplus

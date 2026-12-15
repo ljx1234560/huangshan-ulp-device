@@ -1159,3 +1159,54 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 - 新增 VELAPET_AI_SDK_LIB_CHECK 供编译 webclient、Mbed TLS、cJSON 使用，不打开直连聊天。运行 doctor 和 build 均因本机未配置锁定 SDK 而停止。未检测到串口，尚未构建或烧录真机。ESP-01S 端到端聊天按本轮范围暂缓。
 - 会同组员一确认锁定 SDK、工具链和板卡，再与组员三按 docs/watch-ble-lab.md 验收。实验 GATT 联调只用固定文本，待验证可信配对后再使用真实内容。
 
+## 2026-12-15 - BLE 单会话连续连接验证
+
+### 目标与范围
+- 以同一会话持续可读为目标，断线后恢复不计连续通过。仅测试诊断通道。
+
+### 决策与修改
+- 原硬件工作树仅追加本日志，另在忽略目录 test-results 放置 ble-link.py、ble-awake.py。用串口当日地址直接连接并持有单个 BleakClient，约每 10 秒一次非缓存读取，起始 8 次后每 12 次记一行。异常退出连接上下文后会退避重试，计数重新开始。
+- 经用户确认临时阻止电脑空闲睡眠，进程结束、检测到断线或日志停更超过 160 秒即释放。不改变永久电源设置。
+
+### 验证
+- scripts/ports.ps1 确认 CH340，scripts/serial-command.ps1 -Port COMx -Command 'ble_test' 初始 connected=0。scripts/ble-scan.py --seconds 12 --name VelaPet-BLE 未发现目标。依次执行 ble_test stop/start、一次 RTS 复位、经确认关闭再开启电脑蓝牙。扫描未发现目标，按板端地址直连成功。
+- 本机虚拟环境运行 python test-results/ble-link.py <当日地址>、python test-results/ble-awake.py <连接进程PID>。15:54:57 首次读取成功，15:58:52 第 24 次成功，15:57:23 至 15:59:59 串口观察起止均 connected=1，期间未见断开或重新连接事件。主机日志未见首次成功后的异常或重连。
+- 核对试烧版 ble_service.c，300 秒超时只停止广播。未改固件，无需构建，未测试 AI、写入、强制断开或长时间运行。
+
+### 最终状态与风险
+- 12 月 8 日固件，未写 Flash。调试串口已释放，电脑蓝牙开启，BLE 诊断连接及临时防睡眠程序保持运行。需要主动结束时在仓库根目录执行 New-Item -ItemType File -Path test-results/ble-link.stop，后续再启动前需移除停止标记。
+- 无法保证无线零中断。建议持续检查 ble-link.log，断线、错误或计数重置需单独记录。防睡眠增加耗电。
+
+## 2026-12-15 - 六皮肤固件扬声器真机测试
+
+### 目标与范围
+- 组员一及集成负责人复核本地扬声器播放，保留 UI 和 BLE，不启用蓝牙音频。用户确认 SPK、供电及跳线，授权备份并仅烧录主程序。
+
+### 决策与修改
+- 旧镜像 help 仅有无自动清理的 codec_hp_sin1k_test，未使用。保留试烧工作树 test-results/pose-merge-c1fd074 原有 UI 修复，在该工作树 project/proj.conf 启用 HCPU 音频，src/SConscript 纳入从产品仓库同路径复用的 src/diagnostics/speaker_test.c。未更改接口，未提交。
+- 烧录前复制并核对本地旧主程序 releases/pre-speaker-20261215-c1fd074-main.bin，SHA256 C84696DC526097495D285FF96496058600249A4FDA0D8C7C9CA759EF5685D96E，匹配上次烧录记录，非本次 Flash 回读。
+
+### 验证
+- scripts/ports.ps1 确认 CH340，scripts/serial-command.ps1 -Port COMx -Command 'ble_test' 确认已连接。试烧工作树 scripts/doctor.ps1 在沙箱遇 DLL 错误，本机通过。scripts/build.ps1 -Jobs 8 完整构建通过，保留 SDK 链接警告。确认皮肤及动作开关和资源编译，主程序 6264940 字节，SHA256 63CB7A52745BDF3E197AC9EADB63748575DBCAA47D82859A1AAA73D3E891A9D2。
+- sftool -p COMx -c SF32LB52 -m nor write_flash --verify <main.bin>@0x12020000 通过，未写引导程序与分区表。ui_status PASS。烧录中断旧 BLE 会话并释放临时防睡眠，16:06:44 恢复 GATT 读取。
+- scripts/serial-command.ps1 -Port COMx -Command 'speaker_test' -ReadSeconds 5 输出 MANUAL_CONFIRM，1 kHz、16 kHz 单声道、1500 ms，audio_close done，随后 ble_test connected=1。
+
+### 最终状态与风险
+- 用户人工确认听到清晰连续的测试音，本地扬声器短音验收通过。音频已关闭，串口释放，保留六皮肤音频测试固件和 BLE 后台连接，恢复后连续 8 次读取成功。未测试长音频、语音播报或音质指标，后续可验证短语音播放。原临时防睡眠按旧会话结束释放。
+
+## 2026-12-15 - 集成手表、硬件、Web 中继与 AI 后端
+
+### 目标与范围
+- 以 c6258cd 为基础，合入组员二 adfd905 和组员四 24f22e4。项目负责人授权本轮测试通过后合入 main，再由各线复核。未发布镜像。
+
+### 决策与修改
+- 保留六皮肤 UI 和两个图像开关。接入 HCPU 音频、扬声器、麦克风、语音采集和中继。默认使用本地回复与四字节诊断，实验 BLE Sync v1、旧 20 字节中继、串口中继及 HTTPS 互斥，避免多个消费者争抢 UI 请求。
+- 保留新版 AI 后端、Web BLE 协议、中继和资产处理，并从旧 PR #1 的 5013cd6 提取三个桌面工具。两侧开发日志均保留。更新进度与构建交接说明，不引入旧备份分支、环境配置、构建产物或设备录音。
+
+### 验证
+- git fetch origin、git worktree list、git diff、git rev-list 和 gh pr list 核对分支。在独立工作树运行 scripts/doctor.ps1 通过。git checkout-index 导出短英文路径快照运行 scripts/build.ps1 -Jobs 10 通过，默认 main.bin 6269692 字节。分别单独启用 CONFIG_VELAPET_AI_BLE_CHAT、CONFIG_VELAPET_LEGACY_BLE_RELAY、CONFIG_VELAPET_SERIAL_RELAY 并运行 scripts/build.ps1 -Jobs 12 均通过。保留 SDK 链接警告。
+- scripts/test-unit.ps1 通过 5/6/7 组，node scripts/test-frame-durations.js 通过 56 项，scripts/test-ai-mailbox.ps1 三种模式通过。scripts/test-watch-ble.ps1 -CJsonDir <SDK-cJSON> 通过。python scripts/test-watch-https.py --cjson-dir <SDK-cJSON> --mbedtls-source <上游源码> 用厂商移植版缺 timing_alt.h，改按脚本要求使用上游 Mbed TLS v2.28.10 后通过。
+- scripts/test-ai-backend.ps1 通过 40 项，保留 TestClient 弃用警告。host/ai-backend/tools 下 smoke_http.py、desktop_smoke.py、export_default_pets.py 通过。host/web/tools/ble-bridge 下 python -m pytest -q tests 通过 25 项。python -m unittest discover -s host/local-asr/tests 通过 7 项，python host/ble-ai-bridge/current_bridge.py --self-test 通过。
+
+### 最终状态与风险
+- 未烧录、未操作蓝牙、未调用付费模型。新集成固件仍待 UI、音频、BLE 和语音真机回归。请组员一复核音频与传输，组员二复核聊天 UI，组员三、四复核 BLE 协议、vp_net_chat 与后端兼容性。

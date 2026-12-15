@@ -3,7 +3,21 @@
 #include <rtthread.h>
 #include <string.h>
 
-#ifndef VELAPET_UI_AI_MOCK
+#if defined(VELAPET_LEGACY_BLE_RELAY) || defined(VELAPET_SERIAL_RELAY)
+/* Lab relays drain the UI mailbox themselves. Never start a second consumer. */
+static volatile int s_relay_ready;
+void ui_ai_bridge_set_ready(int ready) { s_relay_ready = !!ready; }
+int velapet_ai_chat_available(void) { return s_relay_ready; }
+int velapet_ai_chat_ready(void) { return s_relay_ready; }
+const vp_net_chat_adapter_t *vp_net_chat_platform(void) { return RT_NULL; }
+int velapet_ai_chat_init(const vp_net_chat_adapter_t *adapter) { (void)adapter; return 0; }
+void velapet_ai_chat_capture(uint32_t id, const velapet_snapshot_t *context)
+{
+    (void)id;
+    (void)context;
+}
+int velapet_ai_chat_work_once(void) { return 0; }
+#elif !defined(VELAPET_UI_AI_MOCK)
 static const vp_net_chat_adapter_t *s_adapter;
 static int s_worker_started;
 

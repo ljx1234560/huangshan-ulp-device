@@ -12,12 +12,20 @@
 #include "bf0_sibles.h"
 #include "bf0_sibles_advertising.h"
 #include "bf0_sibles_internal.h"
+#ifdef VELAPET_LEGACY_BLE_RELAY
+#include "ui_ai_bridge.h"
+#include "voice_input.h"
+#endif
 
 enum velapet_ble_attribute
 {
     VELAPET_BLE_SERVICE,
     VELAPET_BLE_CHARACTERISTIC,
     VELAPET_BLE_CHARACTERISTIC_VALUE,
+#ifdef VELAPET_LEGACY_BLE_RELAY
+    VELAPET_AI_CHARACTERISTIC,
+    VELAPET_AI_CHARACTERISTIC_VALUE,
+#endif
     VELAPET_BLE_ATTRIBUTE_COUNT
 };
 
@@ -38,6 +46,26 @@ enum velapet_ble_attribute
         (uint8_t)((value) & 0xffU), (uint8_t)((value) >> 8U)                      \
     }
 
+#ifdef VELAPET_LEGACY_BLE_RELAY
+#define VELAPET_AI_CHARACTERISTIC_UUID                                            \
+    {                                                                            \
+        0x56, 0x65, 0x6c, 0x61, 0x50, 0x65, 0x74, 0x00,                         \
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03                          \
+    }
+
+#define AI_FRAME_BYTES 20U
+#define AI_PAYLOAD_BYTES 16U
+#define AI_MESSAGE_REQUEST 1U
+#define AI_MESSAGE_REPLY_CHUNK 2U
+#define AI_MESSAGE_REPLY_DONE 3U
+#define AI_MESSAGE_ERROR 4U
+#define AI_MESSAGE_TEXT_SELECT 5U
+#define AI_MESSAGE_TEXT_CHUNK 6U
+#define AI_MESSAGE_VOICE_TEXT_CHUNK 7U
+#define AI_MESSAGE_VOICE_TEXT_DONE 8U
+#define AI_MESSAGE_VOICE_READY 9U
+#define AI_MESSAGE_VOICE_ERROR 10U
+#endif
 static uint8_t g_velapet_service_uuid[ATT_UUID_128_LEN] =
     VELAPET_BLE_SERVICE_UUID;
 
@@ -57,6 +85,18 @@ BLE_GATT_SERVICE_DEFINE_128(g_velapet_attribute_database)
                                 BLE_GATT_VALUE_PERM_UUID_128 |
                                     BLE_GATT_VALUE_PERM_RI_ENABLE,
                                 sizeof(uint32_t)),
+#ifdef VELAPET_LEGACY_BLE_RELAY
+    BLE_GATT_CHAR_DECLARE(VELAPET_AI_CHARACTERISTIC,
+                          SERIAL_UUID_16_CHARACTERISTIC,
+                          BLE_GATT_PERM_READ_ENABLE),
+    BLE_GATT_CHAR_VALUE_DECLARE(VELAPET_AI_CHARACTERISTIC_VALUE,
+                                VELAPET_AI_CHARACTERISTIC_UUID,
+                                BLE_GATT_PERM_READ_ENABLE |
+                                    BLE_GATT_PERM_WRITE_REQ_ENABLE,
+                                BLE_GATT_VALUE_PERM_UUID_128 |
+                                    BLE_GATT_VALUE_PERM_RI_ENABLE,
+                                AI_FRAME_BYTES),
+#endif
 };
 
 typedef struct
@@ -75,10 +115,49 @@ typedef struct
     bd_addr_t local_address;
     sibles_hdl service_handle;
     uint32_t value;
+#ifdef VELAPET_LEGACY_BLE_RELAY
+    ui_ai_request_t ai_request;
+    ui_ai_result_t ai_result;
+    uint8_t ai_frame[AI_FRAME_BYTES];
+    uint8_t ai_sequence;
+    uint8_t ai_active;
+    uint16_t ai_reply_bytes;
+    rt_tick_t ai_started;
+    uint8_t voice_text[VP_VOICE_TEXT_BYTES];
+    uint16_t voice_bytes;
+    uint8_t voice_sequence;
+#endif
 } velapet_ble_state_t;
 
 static velapet_ble_state_t g_ble_state;
 
+#ifdef VELAPET_LEGACY_BLE_RELAY
+static void velapet_ai_frame(uint8_t type, uint8_t length)
+{
+    rt_memset(g_ble_state.ai_frame, 0, sizeof(g_ble_state.ai_frame));
+    g_ble_state.ai_frame[0] = 1U;
+    g_ble_state.ai_frame[1] = type;
+    g_ble_state.ai_frame[2] = g_ble_state.ai_sequence;
+    g_ble_state.ai_frame[3] = length;
+}
+
+static void velapet_ai_finish(uint8_t error)
+{
+    if (!g_ble_state.ai_active)
+    {
+        return;
+    }
+    g_ble_state.ai_result.source = error ? UI_AI_SOURCE_ERROR :
+                               g_ble_state.ai_result.source;
+    g_ble_state.ai_result.reply[g_ble_state.ai_reply_bytes] = '\0';
+    ui_ai_bridge_push_result(&g_ble_state.ai_result);
+    rt_kprintf("[ble-ai] result=%s id=%u bytes=%u\n",
+               error ? "ERROR" : "PASS",
+               g_ble_state.ai_result.request_id, g_ble_state.ai_reply_bytes);
+    g_ble_state.ai_active = 0U;
+    velapet_ai_frame(0U, 0U);
+}
+#endif
 SIBLES_ADVERTISING_CONTEXT_DECLAR(g_velapet_advertising_context);
 
 static void velapet_ble_advertising_timeout(void *parameter)
@@ -108,6 +187,13 @@ static uint8_t *velapet_ble_get_value(uint8_t connection,
         *length = sizeof(g_ble_state.value);
         return (uint8_t *)&g_ble_state.value;
     }
+#ifdef VELAPET_LEGACY_BLE_RELAY
+    if (index == VELAPET_AI_CHARACTERISTIC_VALUE)
+    {
+        *length = AI_FRAME_BYTES;
+        return g_ble_state.ai_frame;
+    }
+#endif
     return RT_NULL;
 }
 
@@ -123,6 +209,110 @@ static uint8_t velapet_ble_set_value(uint8_t connection, sibles_set_cbk_t *value
                    value->len,
                    g_ble_state.value);
     }
+#ifdef VELAPET_LEGACY_BLE_RELAY
+    else if (value->idx == VELAPET_AI_CHARACTERISTIC_VALUE &&
+             value->len == 5U && value->value[0] == 1U &&
+             value->value[1] == AI_MESSAGE_VOICE_ERROR &&
+             value->value[3] == 1U && !g_ble_state.ai_active)
+    {
+        g_ble_state.voice_bytes = 0U;
+        vp_voice_push_error(value->value[4]);
+    }
+    else if (value->idx == VELAPET_AI_CHARACTERISTIC_VALUE &&
+             value->len == 4U && value->value[0] == 1U &&
+             value->value[1] == AI_MESSAGE_VOICE_READY &&
+             value->value[3] == 0U && !g_ble_state.ai_active)
+    {
+        g_ble_state.voice_bytes = 0U;
+        vp_voice_set_host_ready(1);
+        rt_kprintf("[voice] host=READY\n");
+    }
+    else if (value->idx == VELAPET_AI_CHARACTERISTIC_VALUE &&
+             value->len >= 4U && value->len <= AI_FRAME_BYTES &&
+             value->value[0] == 1U &&
+             value->value[3] <= AI_PAYLOAD_BYTES &&
+             (uint16_t)(4U + value->value[3]) <= value->len &&
+             !g_ble_state.ai_active &&
+             (value->value[1] == AI_MESSAGE_VOICE_TEXT_CHUNK ||
+              value->value[1] == AI_MESSAGE_VOICE_TEXT_DONE))
+    {
+        const uint8_t *frame = value->value;
+        const uint8_t length = frame[3];
+        if (frame[1] == AI_MESSAGE_VOICE_TEXT_CHUNK && length > 0U)
+        {
+            if (g_ble_state.voice_bytes == 0U)
+                g_ble_state.voice_sequence = frame[2];
+            if (frame[2] == g_ble_state.voice_sequence &&
+                (size_t)g_ble_state.voice_bytes + length < VP_VOICE_TEXT_BYTES)
+            {
+                rt_memcpy(g_ble_state.voice_text + g_ble_state.voice_bytes,
+                          frame + 4U, length);
+                g_ble_state.voice_bytes += length;
+            }
+            else g_ble_state.voice_bytes = 0U;
+        }
+        else if (frame[1] == AI_MESSAGE_VOICE_TEXT_DONE && length == 2U)
+        {
+            const uint16_t expected = (uint16_t)frame[4] | ((uint16_t)frame[5] << 8U);
+            if (frame[2] == g_ble_state.voice_sequence &&
+                expected == g_ble_state.voice_bytes &&
+                vp_voice_push_text(g_ble_state.voice_text, expected))
+                rt_kprintf("[voice] transcript=READY bytes=%u\n", expected);
+            else
+                rt_kprintf("[voice] transcript=REJECTED\n");
+            g_ble_state.voice_bytes = 0U;
+        }
+    }
+    else if (value->idx == VELAPET_AI_CHARACTERISTIC_VALUE &&
+             value->len >= 4U && value->len <= AI_FRAME_BYTES &&
+             value->value[0] == 1U &&
+             value->value[2] == g_ble_state.ai_sequence &&
+             value->value[3] <= AI_PAYLOAD_BYTES &&
+             (uint16_t)(4U + value->value[3]) <= value->len &&
+             g_ble_state.ai_active)
+    {
+        const uint8_t *frame = value->value;
+        const uint8_t length = frame[3];
+        if (frame[1] == AI_MESSAGE_TEXT_SELECT && length == 1U)
+        {
+            const size_t offset = (size_t)frame[4] * AI_PAYLOAD_BYTES;
+            const size_t size = strlen(g_ble_state.ai_request.text);
+            const uint8_t count = (offset < size) ?
+                (uint8_t)(((size - offset) > AI_PAYLOAD_BYTES) ?
+                          AI_PAYLOAD_BYTES : (size - offset)) : 0U;
+            velapet_ai_frame(AI_MESSAGE_TEXT_CHUNK, count);
+            if (count > 0U)
+            {
+                rt_memcpy(g_ble_state.ai_frame + 4U,
+                          g_ble_state.ai_request.text + offset, count);
+            }
+        }
+        else if (frame[1] == AI_MESSAGE_REPLY_CHUNK && length > 0U &&
+                 (size_t)g_ble_state.ai_reply_bytes + length < UI_AI_REPLY_BYTES)
+        {
+            rt_memcpy(g_ble_state.ai_result.reply + g_ble_state.ai_reply_bytes,
+                      frame + 4U, length);
+            g_ble_state.ai_reply_bytes += length;
+        }
+        else if (frame[1] == AI_MESSAGE_REPLY_DONE && length == 1U)
+        {
+            if (g_ble_state.ai_reply_bytes == 0U)
+            {
+                velapet_ai_finish(1U);
+            }
+            else
+            {
+                g_ble_state.ai_result.source = frame[4] ?
+                    UI_AI_SOURCE_LOCAL_FALLBACK : UI_AI_SOURCE_CLOUD;
+                velapet_ai_finish(0U);
+            }
+        }
+        else if (frame[1] == AI_MESSAGE_ERROR)
+        {
+            velapet_ai_finish(1U);
+        }
+    }
+#endif
     return 0U;
 }
 
@@ -312,12 +502,12 @@ static void velapet_ble_worker(void *parameter)
 #if defined(VELAPET_AI_BLE_CHAT) && !defined(VELAPET_UI_AI_MOCK)
         rt_err_t received = rt_mb_recv(g_ble_state.mailbox, &event, rt_tick_from_millisecond(15));
         vp_ble_chat_gatt_poll();
+#elif defined(VELAPET_LEGACY_BLE_RELAY)
+        rt_err_t received = rt_mb_recv(g_ble_state.mailbox, &event, rt_tick_from_millisecond(100));
 #else
         rt_err_t received = rt_mb_recv(g_ble_state.mailbox, &event, RT_WAITING_FOREVER);
 #endif
-        if (received != RT_EOK)
-            continue;
-        if (event == BLE_POWER_ON_IND)
+        if (received == RT_EOK && event == BLE_POWER_ON_IND)
         {
             g_ble_state.powered = 1U;
             if (ble_get_public_address(&g_ble_state.local_address) == HL_ERR_NO_ERROR)
@@ -333,6 +523,36 @@ static void velapet_ble_worker(void *parameter)
                 velapet_ble_start_advertising();
             }
         }
+#ifdef VELAPET_LEGACY_BLE_RELAY
+        if (!g_ble_state.ai_active && g_ble_state.connected &&
+            ui_ai_bridge_take_request(&g_ble_state.ai_request))
+        {
+            rt_kprintf("[ble-ai] stage=TAKEN id=%u\n",
+                       g_ble_state.ai_request.request_id);
+            rt_memset(&g_ble_state.ai_result, 0, sizeof(g_ble_state.ai_result));
+            g_ble_state.ai_result.request_id = g_ble_state.ai_request.request_id;
+            g_ble_state.ai_sequence = (uint8_t)g_ble_state.ai_request.request_id;
+            g_ble_state.ai_reply_bytes = 0U;
+            g_ble_state.ai_started = rt_tick_get();
+            g_ble_state.ai_active = 1U;
+            velapet_ai_frame(AI_MESSAGE_REQUEST, 3U);
+            g_ble_state.ai_frame[4] = (uint8_t)g_ble_state.ai_request.kind;
+            {
+                const size_t size = strlen(g_ble_state.ai_request.text);
+                g_ble_state.ai_frame[5] = (uint8_t)size;
+                g_ble_state.ai_frame[6] = (uint8_t)(size >> 8U);
+            }
+            rt_kprintf("[ble-ai] request=PASS id=%u kind=%u\n",
+                       g_ble_state.ai_request.request_id,
+                       g_ble_state.ai_request.kind);
+        }
+        if (g_ble_state.ai_active &&
+            (rt_tick_get() - g_ble_state.ai_started) >
+                rt_tick_from_millisecond(45000U))
+        {
+            velapet_ai_finish(1U);
+        }
+#endif
     }
 }
 
@@ -357,6 +577,9 @@ int velapet_ble_event_handler(uint16_t event_id, uint8_t *data, uint16_t len, ui
     {
         const ble_gap_connect_ind_t *connected = (const ble_gap_connect_ind_t *)data;
         g_ble_state.connected = 1U;
+#ifdef VELAPET_LEGACY_BLE_RELAY
+        ui_ai_bridge_set_ready(1);
+#endif
         g_ble_state.advertising = 0U;
         rt_memcpy(g_ble_state.peer_address, connected->peer_addr.addr,
                   sizeof(g_ble_state.peer_address));
@@ -372,6 +595,12 @@ int velapet_ble_event_handler(uint16_t event_id, uint8_t *data, uint16_t len, ui
         const ble_gap_disconnected_ind_t *disconnected =
             (const ble_gap_disconnected_ind_t *)data;
         g_ble_state.connected = 0U;
+#ifdef VELAPET_LEGACY_BLE_RELAY
+        g_ble_state.voice_bytes = 0U;
+        vp_voice_set_host_ready(0);
+        ui_ai_bridge_set_ready(0);
+        velapet_ai_finish(1U);
+#endif
         rt_kprintf("[ble-test] connection=DISCONNECTED reason=%u\n",
                    disconnected->reason);
         break;
@@ -478,3 +707,21 @@ static int ble_test(int argc, char **argv)
     return RT_EOK;
 }
 MSH_CMD_EXPORT(ble_test, BLE smoke test with status start or stop.);
+#ifdef VELAPET_LEGACY_BLE_RELAY
+static int ble_ai_test(int argc, char **argv)
+{
+    ui_ai_submit_t result;
+    (void)argc;
+    (void)argv;
+    if (!g_ble_state.connected)
+    {
+        rt_kprintf("[ble-ai] test=FAIL reason=NOT_CONNECTED\n");
+        return -RT_ERROR;
+    }
+    result = ui_ai_submit(UI_AI_KIND_GREETING, "");
+    rt_kprintf("[ble-ai] test=%s submit=%u\n",
+               (result == UI_AI_SUBMIT_OK) ? "QUEUED" : "FAIL", result);
+    return (result == UI_AI_SUBMIT_OK) ? RT_EOK : -RT_ERROR;
+}
+MSH_CMD_EXPORT(ble_ai_test, submit one fixed greeting for BLE AI diagnosis.);
+#endif
