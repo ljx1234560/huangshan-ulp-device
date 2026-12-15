@@ -26,10 +26,11 @@ int ui_pose_frames_ready(void)
  * 表长度必须 >= 各动作帧数（count_table），多余项不会被读取。 */
 static const uint16_t g_dur_default_breathe[] = {220, 220, 220, 220, 220, 220, 280, 280, 280, 280, 280, 280};
 static const uint16_t g_dur_default_happy[] = {180, 120};
-/* 跳舞 6 关键帧 x 100ms 硬切（12-15 重影修复：原 12 帧 = 6 关键 +
- * 6 blend 补间，补间 = 两姿态各 50% 叠加 = 双重曝光，已删；
- * 600ms/圈 x 3 圈 ~= 1.8s。更平滑路线 = AI 生图真中间帧，待额度拍板）。 */
-static const uint16_t g_dur_default_dance[] = {100, 100, 100, 100, 100, 100};
+/* 跳舞 12 帧 = 6 AI 关键帧 + 6 AI 真中间帧（12-15 双杀定稿：
+ * blend 补间 = 两姿态各 50% 叠加 = 双重曝光重影，已废；真中间帧由
+ * 相邻两关键帧双参考图生图逐张生成，姿态为"半程"真实图画，零叠加。
+ * K 80ms 关键姿态停留 / M 60ms 过渡带过，840ms/圈 x 3 圈 ~= 2.52s。 */
+static const uint16_t g_dur_default_dance[] = {80, 60, 80, 60, 80, 60, 80, 60, 80, 60, 80, 60};
 static const uint16_t g_dur_default_cheer[] = {200, 90, 140};
 
 static const uint16_t *const g_durations[UI_SKIN_COUNT][UI_POSE_ACTION_COUNT] = {

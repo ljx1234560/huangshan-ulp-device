@@ -49,7 +49,7 @@ function simulate(cfg) {
 const DUR = {
     breathe: [220, 220, 220, 220, 220, 220, 280, 280, 280, 280, 280, 280],
     happy:   [180, 120],
-    dance:   [100, 100, 100, 100, 100, 100],
+    dance:   [80, 60, 80, 60, 80, 60, 80, 60, 80, 60, 80, 60],
     cheer:   [200, 90, 140],
     spin:    null, /* 无节奏表：统一 110ms 回退路径 */
 };
@@ -79,9 +79,9 @@ console.log('节奏回退：');
 
 console.log('动作总时长（真机节奏预算）：');
 {
-    const dance = simulate({ frames: Array(6), durations: DUR.dance, count: 6, frameMs: 60, loops: 3 });
-    ok(dance.total === 1800, `跳舞 3 圈 = ${dance.total}ms（1.8s，6 关键帧 x 100ms）`);
-    ok(dance.frames.length === 18, `跳舞显示 ${dance.frames.length} 帧次`);
+    const dance = simulate({ frames: Array(12), durations: DUR.dance, count: 12, frameMs: 70, loops: 3 });
+    ok(dance.total === 2520, `跳舞 3 圈 = ${dance.total}ms（2.52s，12 帧 K80/M60）`);
+    ok(dance.frames.length === 36, `跳舞显示 ${dance.frames.length} 帧次`);
     const happy = simulate({ frames: Array(2), durations: DUR.happy, count: 2, frameMs: 150, loops: 2 });
     ok(happy.total === 600, `开心 2 轮 = ${happy.total}ms`);
     const cheer = simulate({ frames: Array(3), durations: DUR.cheer, count: 3, frameMs: 145, loops: 3 });
@@ -95,13 +95,13 @@ console.log('素材与帧表一致性：');
     const gen = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'assets', 'ui_pose_img_data.c'), 'utf8');
     /* breathe/happy 帧 1 = 主图 dsc 复用（BASE_FIRST），无独立数据是预期；
      * dance/cheer 帧 1 有独立数据（循环动作不以静坐开场）。
-     * 12-15 重影修复后：breathe 帧 9-12 = dy=0 停留帧（主图字节复制 ->
-     * 主图 dsc 复用，零闪存）；dance = 6 个 AI 关键帧（文件名 1,3,5,7,9,11，
-     * blend 补间 2/4/6/8/10/12 已删——50% 叠加=真机重影）。 */
+     * 12-15 双杀定稿：breathe 帧 9-12 = dy=0 停留帧（主图字节复制 ->
+     * 主图 dsc 复用）；dance 12 帧全部独立——6 AI 关键帧 + 6 AI 真中间帧
+     * （blend 补间已废：50% 叠加 = 真机重影，中间帧改由双参考图生图生成）。 */
     const INDEPENDENT = {
         breathe: [2, 3, 4, 5, 6, 7, 8], /* 1 与 9-12 主图复用 */
         happy:   [2],
-        dance:   [1, 3, 5, 7, 9, 11],
+        dance:   [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
         cheer:   [1, 2, 3],
         spin:    [1, 2, 3, 4, 5, 6, 7, 8],
     };
@@ -116,14 +116,14 @@ console.log('素材与帧表一致性：');
         ok(!new RegExp(`ui_pose_default_${action}_${i}(?![0-9])`).test(gen),
             `default/${action} 帧 ${i} 主图复用无独立数据`);
     }
-    /* 已删除的 blend 补间帧不得回归 */
+    /* AI 中间帧 2/4/6/8/10/12 必须存在（不得回退到无中间帧的 6 帧硬切） */
     for (const i of [2, 4, 6, 8, 10, 12]) {
-        ok(!new RegExp(`ui_pose_default_dance_${i}(?![0-9])`).test(gen),
-            `default/dance 补间帧 ${i} 保持已删除`);
+        ok(new RegExp(`ui_pose_default_dance_${i}(?![0-9])`).test(gen),
+            `default/dance AI 中间帧 ${i} 存在`);
     }
     /* count_table 与帧数一致 */
     ok(gen.includes('12U, /* default/breathe */'), 'breathe count = 12');
-    ok(gen.includes('6U, /* default/dance */'), 'dance count = 6');
+    ok(gen.includes('12U, /* default/dance */'), 'dance count = 12');
     /* 帧 1 = 主图 dsc 复用（breathe/happy），不产生重复数据 */
     ok(gen.includes('{ &ui_skin_img_full[0] /* 主图复用 */, &ui_pose_default_breathe_2'),
         'breathe 帧 1 引用主图 dsc');

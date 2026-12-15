@@ -207,3 +207,41 @@ def normalize_rgb565(data: bytes, w: int, h: int, skin_id: str, ref: "bytes | No
                 out[j + 1] = ref[j + 1]
                 lock += 1
     return bytes(out)
+
+
+def lock_zones(data: bytes, ref: bytes, zones, w: int, feather: int = 8) -> bytes:
+    """区域强制锁定：zones 内 (y0, y1, x0, x1) 像素写回 ref 同位值。
+
+    用于 AI 真中间帧（dance 偶数帧）的顶部两角——新生成图的云雾装饰
+    与关键帧存在结构性形状差异（888 距离 p50≈150，远超 LOCK_T 锁定
+    能力），播放中表现为顶部背景轻微"变形"。区域必须避开主体可达
+    范围；贴屏幕边的一侧无需过渡，开放边做 feather px 线性羽化防接缝。"""
+    out = bytearray(data)
+    h = len(data) // (w * 2)
+    for y0, y1, x0, x1 in zones:
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                d = []
+                if y1 < h:
+                    d.append(y1 - 1 - y)
+                if x0 > 0:
+                    d.append(x - x0)
+                if x1 < w:
+                    d.append(x1 - 1 - x)
+                t = 1.0 if not d else max(0.0, min(d)) / feather
+                j = (y * w + x) * 2
+                v = out[j] | (out[j + 1] << 8)
+                rv = ref[j] | (ref[j + 1] << 8)
+                if v == rv or t <= 0.0:
+                    continue
+                if t >= 1.0:
+                    out[j] = ref[j]
+                    out[j + 1] = ref[j + 1]
+                    continue
+                c = _565_to_888(v)
+                r = _565_to_888(rv)
+                m = tuple(round(c[i] * (1 - t) + r[i] * t) for i in range(3))
+                nv = _888_to_565(*m)
+                out[j] = nv & 0xFF
+                out[j + 1] = nv >> 8
+    return bytes(out)
