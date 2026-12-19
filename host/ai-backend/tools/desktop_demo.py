@@ -15,6 +15,7 @@ from uuid import uuid4
 
 import httpx
 from PIL import Image, ImageTk
+from pet_voice import PetSpeech
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from velapet_backend.default_pets import PETS, render_pet
@@ -27,6 +28,9 @@ class Demo:
         self.cid = None
         self.conversation_scope = None
         self.busy = False
+        self.latest_reply = None
+        self.speaking = False
+        self.speech = None
         root.title("VelaPet 电脑端联调 · 快捷聊天与照片")
         root.geometry("850x720")
         root.option_add("*Font", "{Microsoft YaHei UI} 10")
@@ -58,6 +62,10 @@ class Demo:
         for label, kind in [("你好", "greeting"), ("鼓励我", "cheer"), ("今日任务", "task"), ("成长进度", "level")]:
             ttk.Button(bar, text=label, command=lambda k=kind: self.chat(k)).pack(side="left")
         ttk.Button(bar, text="清除会话", command=self.clear).pack(side="right")
+        self.read_button = ttk.Button(bar, text="朗读回复", command=self.read_reply, state="disabled")
+        self.read_button.pack(side="right")
+        self.speech_status = tk.StringVar()
+        ttk.Label(bar, textvariable=self.speech_status).pack(side="right", padx=4)
         self.message = ttk.Entry(root)
         self.message.pack(fill="x", padx=12)
         self.message.bind("<Return>", lambda _: self.chat("custom"))
@@ -112,6 +120,36 @@ class Demo:
     def reset_local(self):
         if not self.busy:
             self.cid = None
+            self.latest_reply = None
+            self.read_button.configure(state="disabled")
+
+    def read_reply(self):
+        if self.speaking or self.latest_reply is None:
+            return
+        if sys.platform != "win32":
+            self.speech_status.set("朗读按钮暂支持 Windows")
+            return
+        pet_id, reply = self.latest_reply
+        self.speaking = True
+        self.read_button.configure(state="disabled")
+        self.speech_status.set("正在朗读…")
+
+        def run():
+            import winsound
+
+            try:
+                if self.speech is None:
+                    self.speech = PetSpeech()
+                wav = self.speech.render(pet_id, reply)
+                winsound.PlaySound(wav, winsound.SND_MEMORY)
+                message = ""
+            except ImportError:
+                message = "请先按 docs/pet-voice.md 安装语音依赖"
+            except (OSError, RuntimeError, ValueError) as exc:
+                message = str(exc)
+            self.events.put(("speech", message))
+
+        threading.Thread(target=run, daemon=True).start()
 
     def settings(self):
         base = self.base.get().rstrip("/")
@@ -152,13 +190,14 @@ class Demo:
         payload = {"device_id": "", "prompt_type": kind, "message": text if kind == "custom" else "",
                    "conversation_id": self.cid, "persona_id": self.persona.get(),
                    "context": {"pet_name": self.name.get()}, "max_chars": 50}
+        pet_id = self.pet.get()
         def work(base, headers, device):
             payload["device_id"] = device
             with httpx.Client(timeout=45, follow_redirects=False, trust_env=False) as client:
                 response = client.post(base + "/api/v1/chat", headers=headers, json=payload)
                 response.raise_for_status()
                 result = response.json()
-            return ("chat", text or kind, result, scope)
+            return ("chat", text or kind, result, scope, pet_id)
         self.start(work)
 
     def chat_scope(self):
@@ -226,17 +265,26 @@ class Demo:
             if kind == "job":
                 self.status.set("任务 " + value + "：等待结果；超时后请查询此任务，勿重复付费生成")
                 continue
+            if kind == "speech":
+                self.speaking = False
+                self.speech_status.set(value)
+                if self.latest_reply is not None:
+                    self.read_button.configure(state="normal")
+                continue
             self.busy = False
             if kind == "error":
                 self.status.set(value)
                 continue
             if value[0] == "chat":
-                _, message, result, scope = value
+                _, message, result, scope, pet_id = value
                 if scope != self.chat_scope():
                     self.cid = None
                     self.status.set("配置已更改，旧请求结果已忽略；下次发送会开启新会话")
                     continue
                 self.cid = result["conversation_id"]
+                self.latest_reply = (pet_id, result["reply"])
+                if not self.speaking:
+                    self.read_button.configure(state="normal")
                 self.log.configure(state="normal")
                 self.log.insert("end", f"你：{message}\n表宠：{result['reply']}\n来源：{result['source']}\n\n")
                 self.log.see("end")
@@ -244,6 +292,8 @@ class Demo:
                 self.status.set("完成 · " + result["source"])
             elif value[0] == "clear":
                 self.cid = None
+                self.latest_reply = None
+                self.read_button.configure(state="disabled")
                 self.log.configure(state="normal")
                 self.log.delete("1.0", "end")
                 self.log.configure(state="disabled")
