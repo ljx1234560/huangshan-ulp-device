@@ -386,7 +386,7 @@ void ui_anim_stop(lv_obj_t *obj)
 #endif
 }
 
-/* ---------------- 单击/双击判别器 ---------------- */
+/* ---------------- 单击/双击/长按判别器 ---------------- */
 
 typedef struct
 {
@@ -395,6 +395,8 @@ typedef struct
     lv_timer_t *pending;
     void (*single_cb)(lv_obj_t *obj);
     void (*double_cb)(lv_obj_t *obj);
+    void (*long_cb)(lv_obj_t *obj); /* LV_EVENT_LONG_PRESSED；NULL = 不处理 */
+    uint8_t long_fired;             /* 本次按压长按已触发（LONG_PRESSED 可重复） */
 } tap_ctx_t;
 
 static void tap_pending_cb(lv_timer_t *timer)
@@ -452,9 +454,39 @@ static void tap_clicked_cb(lv_event_t *e)
     }
 }
 
+/* 新按压开始：复位长按触发标志（LV_EVENT_PRESSED）。 */
+static void tap_pressed_cb(lv_event_t *e)
+{
+    tap_ctx_t *ctx = (tap_ctx_t *)lv_event_get_user_data(e);
+
+    ctx->long_fired = 0U;
+}
+
+/* 长按：LVGL v8 中长按释放发 LONG_PRESSED 而非 CLICKED，与单击/双击互斥；
+ * 持续按住会重复发 LONG_PRESSED，用 long_fired 只响应第一次。 */
+static void tap_long_cb(lv_event_t *e)
+{
+    tap_ctx_t *ctx = (tap_ctx_t *)lv_event_get_user_data(e);
+
+    if (ctx->long_fired != 0U || ctx->long_cb == NULL)
+    {
+        return;
+    }
+    /* 长按不应再触发挂起的单击 */
+    if (ctx->pending != NULL)
+    {
+        lv_timer_del(ctx->pending);
+        ctx->pending = NULL;
+    }
+    ctx->last_tick = 0U;
+    ctx->long_fired = 1U;
+    ctx->long_cb(ctx->obj);
+}
+
 void ui_anim_bind_tap(lv_obj_t *obj,
                       void (*single_cb)(lv_obj_t *obj),
-                      void (*double_cb)(lv_obj_t *obj))
+                      void (*double_cb)(lv_obj_t *obj),
+                      void (*long_cb)(lv_obj_t *obj))
 {
     tap_ctx_t *ctx;
 
@@ -472,6 +504,10 @@ void ui_anim_bind_tap(lv_obj_t *obj,
     ctx->pending = NULL;
     ctx->single_cb = single_cb;
     ctx->double_cb = double_cb;
+    ctx->long_cb = long_cb;
+    ctx->long_fired = 0U;
     lv_obj_add_event_cb(obj, tap_clicked_cb, LV_EVENT_CLICKED, ctx);
+    lv_obj_add_event_cb(obj, tap_pressed_cb, LV_EVENT_PRESSED, ctx);
+    lv_obj_add_event_cb(obj, tap_long_cb, LV_EVENT_LONG_PRESSED, ctx);
     lv_obj_add_event_cb(obj, tap_delete_cb, LV_EVENT_DELETE, ctx);
 }

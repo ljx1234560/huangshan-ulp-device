@@ -1,14 +1,17 @@
 #include "ui_internal.h"
 
 #include "ui_ai_bridge.h"
+#include "ui_frame_seq.h"
 
 #include <stdio.h>
 #include <string.h>
 
 #define CHAT_MAX_BUBBLE_W 78 /* LV_PCT */
+#define CHAT_LIST_HEIGHT 208 /* 让位迷你宠物行（页面 450px 预算内） */
 
 static lv_obj_t *s_list;
 static lv_obj_t *s_mode_label;
+static lv_obj_t *s_pet_mini; /* 迷你宠物：离线回复时动作+语音联动 */
 static lv_obj_t *s_quick[4];
 static lv_obj_t *s_input;
 static lv_obj_t *s_send_btn;
@@ -36,13 +39,72 @@ static const ui_ai_kind_t quick_kinds[4] = {
     UI_AI_KIND_GREETING, UI_AI_KIND_CHEER,
     UI_AI_KIND_TASK, UI_AI_KIND_LEVEL
 };
-static const char *const offline_lines[UI_AI_KIND_COUNT] = {
-    "我在呢～现在联系不上云端，先陪我散散步吧",
-    "你今天已经很努力啦！等联网了再让我好好夸夸你",
-    "去任务页看看还差多少，完成后记得回来领奖励",
-    "快升级啦！联网后我可以帮你规划升级路线",
-    "现在联系不上云端，等网络好了再来找我聊天吧"
+
+/* AI kind -> 预设台词场景（离线降级回复：文字/语音/动作三件套同源）。 */
+static const ui_talk_scene_t chat_kind_scene[UI_AI_KIND_COUNT] = {
+    UI_TALK_SCENE_CHAT_GREETING,
+    UI_TALK_SCENE_CHAT_CHEER,
+    UI_TALK_SCENE_CHAT_TASK,
+    UI_TALK_SCENE_CHAT_LEVEL,
+    UI_TALK_SCENE_CHAT_CUSTOM,
 };
+
+static void chat_pet_react(ui_ai_kind_t kind)
+{
+    const ui_talk_line_t *line;
+    const velapet_snapshot_t *snap;
+    const lv_img_dsc_t *const *frames;
+    ui_frame_seq_cfg_t cfg;
+    int skin_index;
+    uint8_t count = 0U;
+
+    if (s_pet_mini == NULL)
+    {
+        return;
+    }
+    if (kind < 0 || kind >= UI_AI_KIND_COUNT)
+    {
+        kind = UI_AI_KIND_CUSTOM;
+    }
+    line = ui_talk_next(chat_kind_scene[kind]);
+    if (line == NULL)
+    {
+        return;
+    }
+    /* 迷你宠物播配套动作帧（播完自动恢复主图），语音异步播放 */
+    snap = velapet_service_snapshot();
+    skin_index = (snap != NULL)
+                     ? ui_skin_image_index_of(snap->current_skin) : -1;
+    frames = (skin_index >= 0)
+                 ? ui_pose_frames((uint8_t)skin_index, line->action, &count)
+                 : NULL;
+    if (frames != NULL && count > 0U && ui_pose_frames_ready())
+    {
+        cfg.frames = frames;
+        cfg.durations = ui_pose_durations((uint8_t)skin_index, line->action);
+        cfg.count = count;
+        cfg.frame_ms = 120;
+        cfg.loops = line->loops;
+        cfg.done_cb = NULL;
+        ui_frame_seq_play(s_pet_mini, &cfg);
+    }
+    ui_audio_play(line->voice);
+}
+
+/* 离线降级回复：系统提示 + 台词气泡（文本与语音严格同文）+ 宠物联动。 */
+static void add_offline_reply(ui_ai_kind_t kind)
+{
+    const ui_talk_line_t *line;
+
+    if (kind < 0 || kind >= UI_AI_KIND_COUNT)
+    {
+        kind = UI_AI_KIND_CUSTOM;
+    }
+    line = ui_talk_next(chat_kind_scene[kind]);
+    add_system_line("AI 服务未接入，当前为本地提示");
+    add_bubble(0, (line != NULL) ? line->text : "");
+    chat_pet_react(kind);
+}
 
 static void set_inputs_enabled(int enabled)
 {
@@ -229,8 +291,7 @@ static void do_send(ui_ai_kind_t kind, const char *text,
 {
     if (ui_ai_mode() == 0)
     {
-        add_system_line("AI 服务未接入，当前为本地提示");
-        add_bubble(0, offline_lines[(int)kind]);
+        add_offline_reply(kind);
         return;
     }
 
@@ -266,8 +327,7 @@ static void do_send(ui_ai_kind_t kind, const char *text,
         break;
     case UI_AI_SUBMIT_OFFLINE:
     default:
-        add_system_line("AI 服务未接入，当前为本地提示");
-        add_bubble(0, offline_lines[(int)kind]);
+        add_offline_reply(kind);
         break;
     }
 }
@@ -363,7 +423,42 @@ void ui_chat_create(void)
     g_ui_root = ui_create_page();
     ui_create_title(g_ui_root, "AI 伙伴", 1);
 
-    s_mode_label = lv_label_create(g_ui_root);
+    /* 迷你宠物 + 模式说明行：离线回复时宠物播动作、语音同步播放 */
+    {
+        lv_obj_t *row = lv_obj_create(g_ui_root);
+        lv_obj_remove_style_all(row);
+        lv_obj_set_size(row, LV_PCT(100), 84);
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START,
+                              LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(row, 8, 0);
+
+        {
+            const velapet_snapshot_t *snap = velapet_service_snapshot();
+            int skin_index = (snap != NULL)
+                                 ? ui_skin_image_index_of(snap->current_skin)
+                                 : -1;
+            const lv_img_dsc_t *full =
+                (skin_index >= 0) ? ui_skin_image_full((uint8_t)skin_index)
+                                  : NULL;
+
+            if (full != NULL)
+            {
+                s_pet_mini = lv_img_create(row);
+                lv_img_set_src(s_pet_mini, full);
+                lv_img_set_zoom(s_pet_mini, 115); /* 220x176 -> ~100x80 */
+                lv_obj_set_size(s_pet_mini, 100, 80);
+            }
+            else
+            {
+                s_pet_mini = ui_create_pet_avatar(row, 100, 80);
+            }
+        }
+
+        s_mode_label = lv_label_create(row);
+        lv_obj_set_flex_grow(s_mode_label, 1);
+        lv_label_set_long_mode(s_mode_label, LV_LABEL_LONG_WRAP);
+    }
     if (mode == 1)
     {
         lv_label_set_text(s_mode_label, "演示模式：回复为本地模拟");
@@ -374,14 +469,15 @@ void ui_chat_create(void)
     }
     else
     {
-        lv_label_set_text(s_mode_label, "AI 服务未接入（提交后为本地提示）");
+        lv_label_set_text(s_mode_label,
+                          "AI 服务未接入：点快捷消息，伙伴会说话回应");
     }
     lv_obj_set_style_text_font(s_mode_label, ui_font_body(), 0);
     lv_obj_set_style_text_color(s_mode_label, lv_color_hex(0x9A93A8), 0);
 
     s_list = lv_obj_create(g_ui_root);
     lv_obj_remove_style_all(s_list);
-    lv_obj_set_size(s_list, LV_PCT(100), 268);
+    lv_obj_set_size(s_list, LV_PCT(100), CHAT_LIST_HEIGHT);
     lv_obj_set_flex_flow(s_list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(s_list, LV_FLEX_ALIGN_START,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -449,6 +545,7 @@ void ui_chat_on_destroy(void)
     s_retry_row = NULL;
     s_list = NULL;
     s_mode_label = NULL;
+    s_pet_mini = NULL;
     s_input = NULL;
     s_send_btn = NULL;
     {
