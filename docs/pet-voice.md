@@ -47,3 +47,9 @@ tar -xf $archive -C $ttsLab
 ```
 
 PCM 每秒 32,000 字节。板端通过 `audio_open2`、`audio_write`、`audio_close` 分块送播，16 KiB 是播放缓冲，约可容纳半秒音频。4 MiB 是文件系统规划分区，声库可用额度还需实测。现有 BLE GATT 联调走文字固定回复，动态语音下发、读取和真机播放单独验收。
+
+## 固定回复声库验收包
+
+[下载 VelaPet 声库 v0.1.0](https://github.com/36tar/huangshan-ulp-device/releases/download/pet-voice-acceptance-v0.1.0/VelaPet-pet-voice-acceptance.zip)。解压后可用 `preview.wav` 连听六条回复。板端先用 `pcm/greeting.pcm` 试播「你好呀，伏伏在这儿」，采用 16 kHz、16 位、单声道裸 PCM。
+
+六条 PCM 合计约 382 KiB。包内 `README.md` 有台词表，`manifest.json` 记录文件校验值。已验证 PCM 与试听 WAV 的采样一致性。请回传试播的固件版本、是否听清整句、是否有截断或明显杂音。

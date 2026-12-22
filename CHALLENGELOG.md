@@ -1217,3 +1217,7 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 - 在 Windows 桌面 Demo 添加按需朗读。使用主机本地 Kokoro 的三套默认表宠音色，并使用发送请求时选中的宠物。语音依赖可以单独安装。
 - 增加任意聊天文本的 WAV 和板端 16 kHz、16 位、单声道裸 PCM 导出。说明见 `docs/pet-voice.md`。
 - `scripts/test-ai-backend.ps1` 通过 40 项，保留一条 Starlette 弃用提示。`desktop_smoke.py --voice` 用临时回环后端生成回复、运行真实语音模型、捕获 Windows 播放入口的 WAV 并检查 PCM。用命令行单独导出短样音通过。手表播放及扬声器试听待现场确认。
+
+## 2026-12-22 - 固定回复验收包交接
+
+- 在 `docs/pet-voice.md` 登记六条固定回复的发布附件和试播步骤。核对公开附件可见、SHA-256 与本地一致。板端试播待现场确认。
