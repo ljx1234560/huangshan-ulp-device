@@ -30,7 +30,9 @@ static void bubble_hide_timer_cb(lv_timer_t *timer)
 {
     lv_anim_t a;
 
-    (void)timer;
+    /* LVGL deletes this one-shot timer after the callback returns. */
+    if (timer == s_bubble_timer)
+        s_bubble_timer = NULL;
     if (s_bubble == NULL)
     {
         return;
@@ -58,7 +60,8 @@ static void bubble_show(const char *text)
     {
         s_bubble_timer = lv_timer_create(bubble_hide_timer_cb,
                                          BUBBLE_SHOW_MS, NULL);
-        lv_timer_set_repeat_count(s_bubble_timer, 1);
+        if (s_bubble_timer != NULL)
+            lv_timer_set_repeat_count(s_bubble_timer, 1);
     }
     else
     {

@@ -8,6 +8,11 @@
  */
 
 #include <stdint.h>
+#include "audio_types.h"
+
+typedef void *audio_client_t;
+#define AUDIO_DEVICE_SPEAKER 0
+#define AUDIO_IOCTL_BYTES_IN_CACHE 3
 
 typedef enum
 {
@@ -35,6 +40,9 @@ typedef struct
 void *audio_open(int type, int dir, const audio_parameter_t *config,
                  audio_server_callback_t cb, void *userdata);
 int audio_write(void *client, const uint8_t *data, uint32_t len);
+audio_client_t audio_open2(int type, int dir, audio_parameter_t *config,
+                           audio_server_callback_t cb, void *userdata, int device);
+int audio_ioctl(audio_client_t client, int cmd, void *parameter);
 int audio_close(void *client);
 int audio_server_set_public_volume(uint8_t volume);
 

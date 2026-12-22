@@ -11,9 +11,17 @@ typedef unsigned long rt_size_t;
 typedef int32_t rt_int32_t;
 typedef uint8_t rt_uint8_t;
 typedef uint32_t rt_uint32_t;
+typedef uint32_t rt_tick_t;
+#define RT_NULL NULL
+#define RT_TICK_PER_SECOND 1000U
+rt_tick_t rt_tick_get(void);
+rt_tick_t rt_tick_from_millisecond(int32_t ms);
+void rt_enter_critical(void);
+void rt_exit_critical(void);
 
 typedef struct rt_thread *rt_thread_t;
 typedef struct rt_messagequeue *rt_mq_t;
+rt_err_t rt_mq_delete(rt_mq_t mq);
 
 #define RT_EOK 0
 #define RT_WAITING_FOREVER -1

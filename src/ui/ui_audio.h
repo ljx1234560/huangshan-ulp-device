@@ -2,18 +2,16 @@
 #define VELAPET_UI_AUDIO_H
 
 /*
- * 语音播放封装：SiFli Audio Server 客户端（audio_open/audio_write/audio_close），
- * 与 SDK 官方 audio_test_api.c 同路径——PCM 流直喂 codec，无文件系统、
+ * 语音播放封装：SiFli Audio Server 客户端（audio_open2/audio_write/audio_close），
+ * 在播放线程分块送播、等待缓存排空，无文件系统、
  * 无解码器依赖（资产为 16kHz mono s16 C 数组，ui_voice_data.h）。
  *
- * 线程模型：独立播放线程消费播放请求（消息队列 1~2 深度，取最新请求），
+ * 线程模型：独立播放线程消费播放请求（一个唤醒消息，取最新请求），
  * UI 线程只做投递，零阻塞；点击可打断当前播放（最新请求胜出）。
  *
  * 真机依赖（menuconfig，组员1 验证清单）：
  *   - AUDIO 使能 + AUDIO_USING_MANAGER（audio server）；
- *   - audio_server.h / audio_types.h 的枚举/回调名以 SDK 官方
- *     middleware/audio/audio_local_music/audio_test_api.c 为准；
- *   - 若 audio_server_set_public_volume 未编入，可注释（音量走默认）。
+ *   - 类型和接口由锁定 SDK 的 middleware/audio/include/audio_server.h 提供。
  */
 
 #include <stdint.h>

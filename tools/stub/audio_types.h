@@ -1,7 +1,7 @@
 #ifndef STUB_AUDIOTYPES_H
 #define STUB_AUDIOTYPES_H
 
-/* 音频枚举桩：仅命名对照，真机以 SDK audio_types.h 为准。 */
+/* 仅供主机测试使用，目标板枚举由 SDK audio_server.h 提供。 */
 
 enum
 {

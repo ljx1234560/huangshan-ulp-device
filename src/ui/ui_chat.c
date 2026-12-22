@@ -35,6 +35,8 @@ static void quick_cb(lv_event_t *e);
 static void send_cb(lv_event_t *e);
 static void input_focus_cb(lv_event_t *e);
 static void keyboard_ready_cb(lv_event_t *e);
+static lv_obj_t *add_system_line(const char *text);
+static lv_obj_t *add_bubble(int mine, const char *text);
 
 static const char *const quick_names[4] = {
     "打招呼", "给我加油", "聊聊任务", "聊聊等级"
