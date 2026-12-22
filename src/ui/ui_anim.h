@@ -42,7 +42,7 @@ void ui_anim_fade_in(lv_obj_t *obj, lv_coord_t from_x);
 void ui_anim_stop(lv_obj_t *obj);
 
 /* 单击/双击/长按判别绑定：单击走 250ms 时间窗（规格第 3 节），长按为
- * LVGL 原生 LONG_PRESSED（与 CLICKED 互斥，持续按住只触发一次）。
+ * LVGL 原生 LONG_PRESSED，触发后忽略本次松手的 CLICKED。
  * single_cb / double_cb / long_cb 均允许为 NULL；obj 销毁时自动清理。
  * 若 obj 的子对象需要参与命中，请先对子树加 LV_OBJ_FLAG_EVENT_BUBBLE。 */
 void ui_anim_bind_tap(lv_obj_t *obj,

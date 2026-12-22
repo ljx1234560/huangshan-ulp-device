@@ -429,6 +429,12 @@ static void tap_clicked_cb(lv_event_t *e)
     tap_ctx_t *ctx = (tap_ctx_t *)lv_event_get_user_data(e);
     uint32_t now = lv_tick_get();
 
+    /* LVGL v8 also sends CLICKED when a long press is released. */
+    if (ctx->long_fired)
+    {
+        return;
+    }
+
     if (ctx->last_tick != 0U && (now - ctx->last_tick) < TAP_WINDOW_MS)
     {
         if (ctx->pending != NULL)
@@ -462,8 +468,7 @@ static void tap_pressed_cb(lv_event_t *e)
     ctx->long_fired = 0U;
 }
 
-/* 长按：LVGL v8 中长按释放发 LONG_PRESSED 而非 CLICKED，与单击/双击互斥；
- * 持续按住会重复发 LONG_PRESSED，用 long_fired 只响应第一次。 */
+/* 同一次按压只响应一次长按；松手时由 tap_clicked_cb 忽略这次点击。 */
 static void tap_long_cb(lv_event_t *e)
 {
     tap_ctx_t *ctx = (tap_ctx_t *)lv_event_get_user_data(e);
