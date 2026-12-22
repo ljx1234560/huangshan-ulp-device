@@ -1210,3 +1210,10 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 
 ### 最终状态与风险
 - 未烧录、未操作蓝牙、未调用付费模型。新集成固件仍待 UI、音频、BLE 和语音真机回归。请组员一复核音频与传输，组员二复核聊天 UI，组员三、四复核 BLE 协议、vp_net_chat 与后端兼容性。
+
+
+## 2026-12-19 - 电脑端表宠回复朗读与真机试播素材
+
+- 在 Windows 桌面 Demo 添加按需朗读。使用主机本地 Kokoro 的三套默认表宠音色，并使用发送请求时选中的宠物。语音依赖可以单独安装。
+- 增加任意聊天文本的 WAV 和板端 16 kHz、16 位、单声道裸 PCM 导出。说明见 `docs/pet-voice.md`。
+- `scripts/test-ai-backend.ps1` 通过 40 项，保留一条 Starlette 弃用提示。`desktop_smoke.py --voice` 用临时回环后端生成回复、运行真实语音模型、捕获 Windows 播放入口的 WAV 并检查 PCM。用命令行单独导出短样音通过。手表播放及扬声器试听待现场确认。

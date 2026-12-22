@@ -2,6 +2,7 @@
 
 No paid calls, no user photos, and no persistent server. This is not visual QA.
 """
+import argparse
 import hashlib
 import io
 import os
@@ -12,6 +13,8 @@ import sys
 import tempfile
 import time
 import tkinter as tk
+import wave
+from unittest.mock import patch
 
 import httpx
 from PIL import Image
@@ -21,7 +24,7 @@ from desktop_demo import Demo
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def main():
+def main(*, voice=False):
     with tempfile.TemporaryDirectory(prefix="velapet-desktop-") as temp:
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
@@ -66,6 +69,8 @@ def main():
                 assert demo.cid
                 assert "local_fallback" in demo.log.get("1.0", "end")
                 assert "你好" in demo.log.get("1.0", "end")
+                if voice:
+                    verify_voice(window, demo)
                 demo.message.insert(0, "今天好累呀")
                 demo.chat("custom")
                 wait_ui(window, demo)
@@ -78,6 +83,7 @@ def main():
                 demo.clear()
                 wait_ui(window, demo)
                 assert demo.cid is None
+                assert demo.latest_reply is None
                 raw = io.BytesIO()
                 Image.new("RGB", (320, 180), "orange").save(raw, format="PNG")
                 headers = {"X-VelaPet-Token": "desktop-test"}
@@ -110,9 +116,33 @@ def main():
                 process.wait()
 
 
-def wait_ui(window, demo):
-    deadline = time.monotonic() + 10
-    while demo.busy:
+def verify_voice(window, demo):
+    import winsound
+
+    from pet_voice import encode_audio
+
+    assert demo.latest_reply is not None
+    assert demo.latest_reply[0] == "mint-rabbit"
+    demo.pet.set("nova-cat")
+    with patch.object(winsound, "PlaySound") as play:
+        demo.read_button.invoke()
+        wait_ui(window, demo, voice=True)
+        assert play.call_count == 1, demo.speech_status.get()
+        wav, flags = play.call_args.args
+    assert flags == winsound.SND_MEMORY
+    with wave.open(io.BytesIO(wav)) as stream:
+        assert (stream.getframerate(), stream.getsampwidth(), stream.getnchannels()) == (24000, 2, 1)
+        assert any(stream.readframes(stream.getnframes()))
+
+    pcm = demo.speech.render(*demo.latest_reply, raw_pcm=True)
+    assert len(pcm) % 2 == 0 and any(pcm) and not pcm.startswith(b"RIFF")
+    assert len(encode_audio([0.1] * 24000, 24000, raw_pcm=True)) == 32000
+    print("DESKTOP_VOICE_SMOKE PASS chat_reply_wav=PASS board_pcm=PASS")
+
+
+def wait_ui(window, demo, *, voice=False):
+    deadline = time.monotonic() + (60 if voice else 10)
+    while (demo.speaking if voice else demo.busy):
         window.update()
         if time.monotonic() > deadline:
             raise TimeoutError("UI completion timeout")
@@ -120,4 +150,9 @@ def wait_ui(window, demo):
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--voice", action="store_true", help="Run local TTS checks on Windows")
+    args = parser.parse_args()
+    if args.voice and sys.platform != "win32":
+        parser.error("--voice requires Windows")
+    main(voice=args.voice)
