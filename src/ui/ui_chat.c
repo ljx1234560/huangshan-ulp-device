@@ -31,6 +31,10 @@ static char s_last_display[96];
 static int s_has_last;
 
 static void retry_cb(lv_event_t *e);
+
+/* 前置声明：add_offline_reply 在下方先调用这两个气泡函数（真机编译修正） */
+static lv_obj_t *add_system_line(const char *text);
+static lv_obj_t *add_bubble(int mine, const char *text);
 static void quick_cb(lv_event_t *e);
 static void send_cb(lv_event_t *e);
 static void input_focus_cb(lv_event_t *e);
