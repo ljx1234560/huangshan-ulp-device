@@ -138,4 +138,3 @@ lv_font_t ui_font_particle = {
 
 
 #endif /*#if UI_FONT_PARTICLE*/
-

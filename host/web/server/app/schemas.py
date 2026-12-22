@@ -3,6 +3,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from .pet_catalog import OFFICIAL_FUFU_NAME, OFFICIAL_FUFU_PET_ID, OFFICIAL_FUFU_THEMES
+
 
 def to_camel(value: str) -> str:
     first, *rest = value.split("_")
@@ -104,12 +106,16 @@ class PetSnapshotIn(CamelModel):
 
 
 class PetGenerationIn(CamelModel):
-    species: Literal["fox", "cat", "rabbit"]
-    color: str = Field(min_length=1, max_length=40)
-    style: Literal["celestial", "forest", "pixel"]
-    personality: Literal["energetic", "gentle", "curious"]
-    name: str = Field(min_length=1, max_length=12)
-    description: str = Field(default="", max_length=100)
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, from_attributes=True, extra="forbid")
+
+    mode: Literal["custom_pet", "official_fufu"] = "custom_pet"
+    theme: str | None = Field(default=None, max_length=40)
+    species: Literal["fox", "cat", "rabbit"] | None = None
+    color: str | None = Field(default=None, min_length=1, max_length=40)
+    style: Literal["celestial", "forest", "pixel"] | None = None
+    personality: Literal["energetic", "gentle", "curious"] | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=12)
+    description: str | None = Field(default=None, max_length=100)
 
     @field_validator("color", "name", "description", mode="before")
     @classmethod
@@ -124,6 +130,46 @@ class PetGenerationIn(CamelModel):
         if any(ord(char) < 32 for char in normalized):
             raise ValueError("文本不能包含控制字符")
         return normalized
+
+    @model_validator(mode="after")
+    def validate_mode_fields(self):
+        custom_fields = {"species", "color", "style", "personality", "name", "description"}
+        if self.mode == "official_fufu":
+            supplied = sorted(custom_fields.intersection(self.model_fields_set))
+            if supplied:
+                raise ValueError("官方伏伏模式只能提交 theme，不允许提交自由外观字段：" + ", ".join(supplied))
+            if self.theme not in OFFICIAL_FUFU_THEMES:
+                raise ValueError("官方伏伏主题不在服务端白名单中")
+        else:
+            missing = sorted(field for field in custom_fields - {"description"} if getattr(self, field) is None)
+            if missing:
+                raise ValueError("自由萌宠缺少字段：" + ", ".join(missing))
+            if self.theme is not None:
+                raise ValueError("自由萌宠模式不接受官方主题字段")
+        return self
+
+    def to_job_input(self) -> dict[str, Any]:
+        if self.mode == "official_fufu":
+            return {
+                "mode": "official_fufu",
+                "theme": self.theme,
+                "petId": OFFICIAL_FUFU_PET_ID,
+                "name": OFFICIAL_FUFU_NAME,
+            }
+        return {
+            "mode": "custom_pet",
+            "species": self.species,
+            "color": self.color,
+            "style": self.style,
+            "personality": self.personality,
+            "name": self.name,
+            "description": self.description or "",
+        }
+
+
+class PetAssetReviewIn(CamelModel):
+    status: Literal["approved", "rejected"]
+    note: str = Field(default="", max_length=500)
 
 
 class FavoriteAssetIn(CamelModel):

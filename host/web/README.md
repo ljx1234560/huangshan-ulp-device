@@ -1,6 +1,6 @@
 # VelaPet Web + API + Windows BLE Bridge
 
-VelaPet 阶段 4B-2 可运行版本：Vue 3 用户端、Vue 3 管理端、FastAPI/SQLAlchemy 后端、DeepSeek 文本建议、OpenAI 与火山方舟豆包 Seedream 图片生成适配、数据库图片任务 Worker、正式 BLE 同步协议和 Windows Bleak 桥接程序。开发环境可使用 SQLite；正式数据库目标为 PostgreSQL，并通过 Alembic 管理结构。
+VelaPet 阶段 4B-2/P0 可运行版本：Vue 3 用户端、Vue 3 管理端、FastAPI/SQLAlchemy 后端、DeepSeek 文本建议、OpenAI 与火山方舟豆包 Seedream 图片生成适配、数据库图片任务 Worker、自由萌宠与官方伏伏双模式、正式 BLE 同步协议和 Windows Bleak 桥接程序。开发环境可使用 SQLite；正式数据库目标为 PostgreSQL，并通过 Alembic 管理结构。
 
 > 当前已完成协议、桥接、Fake BLE、后端和网页的数据链路；尚未在 SF32LB52 真机上编译/烧录正式 GATT，也没有真实步行采集证据，因此不宣称真机 BLE 联调完成。
 
@@ -189,10 +189,14 @@ VELAPET_IMAGE_AI_OUTPUT_FORMAT=png
 VELAPET_IMAGE_AI_BACKGROUND=auto
 VELAPET_IMAGE_AI_RESPONSE_FORMAT=b64_json
 VELAPET_IMAGE_AI_WATERMARK=false
+# 仅 Doubao 官方伏伏模式可选；必须是后端本地、已获授权且无不合格标记的参考图。
+VELAPET_IMAGE_AI_OFFICIAL_FUFU_REFERENCE_PATH=
 VELAPET_IMAGE_STORAGE_DIR=./data/pet-images
 ```
 
 使用豆包 Seedream 时将 Provider 改为 `doubao`、Base URL 改为 `https://ark.cn-beijing.volces.com/api/v3`，并填写账户有权限的模型 ID。模型 ID 没有默认值；示例 `doubao-seedream-5-5-261028` 只能在账户实际可用时使用。Seedream 5.5 支持 `png/jpeg` 和透明背景；5.0 pro/flash、5.0 lite、4.x 的能力不同，后端会按模型族校验并省略不支持的参数。4.x 固定 JPEG，应配置 `VELAPET_IMAGE_AI_OUTPUT_FORMAT=jpeg`。
+
+萌宠工坊默认保持原自由萌宠请求兼容；官方伏伏模式只接受后端白名单主题，并固定 `pet_id=fufu`、名称“伏伏”和五项角色 DNA。官方任务完成后资源状态为 `pending`，必须由管理员审核为 `approved` 才能从固件候选源图接口下载。可选参考图路径默认留空；当前仓库外的 `assets/brand/fufu-reference-v1.2.png` 带可见生成水印且使用权未确认，不应作为已通过质检或可提交的固件资产。集成仓库中的完整交接契约位于根目录 `docs/FIRMWARE_ASSET_HANDOFF.md`。
 
 真实 Provider 的超时、网络、限流、余额不足、鉴权和非法响应会明确报错，不会悄悄返回 Mock。文本建议与图片任务的模型、耗时和 Token 用量会落库，历史记录按登录用户隔离。图片模型没有写死，必须按供应商账户实际权限填写；默认仍为 Mock。
 

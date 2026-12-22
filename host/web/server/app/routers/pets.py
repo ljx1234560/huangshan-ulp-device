@@ -37,6 +37,11 @@ def job_payload(job: PetGenerationJob, asset: PetAsset | None = None) -> dict:
         "durationMs": job.duration_ms,
         "totalTokens": job.total_tokens,
         "favorite": asset.favorite if asset else False,
+        "generationMode": job.generation_mode,
+        "officialTheme": job.official_theme,
+        "reviewStatus": asset.review_status if asset else ("pending" if job.generation_mode == "official_fufu" else "not_applicable"),
+        "firmwareEligible": bool(asset and asset.generation_mode == "official_fufu" and asset.review_status == "approved"),
+        "firmwareSkinId": asset.firmware_skin_id if asset else None,
     }
 
 
@@ -53,6 +58,11 @@ def asset_payload(asset: PetAsset) -> dict:
         "model": asset.model,
         "width": asset.width,
         "height": asset.height,
+        "generationMode": asset.generation_mode,
+        "officialTheme": asset.official_theme,
+        "reviewStatus": asset.review_status,
+        "firmwareEligible": asset.generation_mode == "official_fufu" and asset.review_status == "approved",
+        "firmwareSkinId": asset.firmware_skin_id,
     }
 
 
@@ -98,7 +108,7 @@ def create_generation_job(
         provider.validate_configuration()
     except ImageAiError as exc:
         raise HTTPException(status_code=exc.http_status, detail=f"{exc}（{exc.code}）") from exc
-    input_json = payload.model_dump(by_alias=True)
+    input_json = payload.to_job_input()
     fingerprint = hashlib.sha256(
         (user.id + json.dumps(input_json, ensure_ascii=False, sort_keys=True)).encode("utf-8")
     ).hexdigest()
@@ -132,6 +142,8 @@ def create_generation_job(
         provider=settings.image_ai_provider,
         model="mock-image-v1" if settings.image_ai_provider == "mock" else settings.image_ai_model,
         source="mock_asset" if settings.image_ai_provider == "mock" else "ai_generated",
+        generation_mode=payload.mode,
+        official_theme=payload.theme,
         request_fingerprint=fingerprint,
         is_demo=user.is_demo,
     )

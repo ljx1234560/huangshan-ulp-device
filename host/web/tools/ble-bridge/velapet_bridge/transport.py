@@ -78,6 +78,7 @@ class BleakTransport(BleTransport):
         self._reassembler = Reassembler(timeout_seconds=timeout, max_messages=4, max_buffered_bytes=64 * 1024)
         self._sequence = 1
         self._session = 0
+        self._peer_frame_limit = None
         self._fragment_watchdog: asyncio.Task | None = None
         self._disconnected = asyncio.Event()
 
@@ -100,13 +101,21 @@ class BleakTransport(BleTransport):
 
     async def connect(self) -> None:
         from bleak import BleakClient
+        from bleak.exc import BleakError
 
         logger.info("连接中 address=%s", self.address)
         self._disconnected.clear()
+        self._session = 0
+        self._peer_frame_limit = None
+        self._queue = asyncio.Queue(maxsize=8)
+        self._reassembler = Reassembler(timeout_seconds=self.timeout, max_messages=4, max_buffered_bytes=64 * 1024)
         self._client = BleakClient(self.address, timeout=self.timeout, disconnected_callback=self._on_disconnect)
-        await self._client.connect()
-        await self._client.start_notify(DATA_UUID, self._on_notification)
-        await self._client.start_notify(STATUS_UUID, self._on_notification)
+        try:
+            await self._client.connect()
+            await self._client.start_notify(DATA_UUID, self._on_notification)
+            await self._client.start_notify(STATUS_UUID, self._on_notification)
+        except BleakError as exc:
+            raise ConnectionError("BLE connection or notification subscription failed") from exc
         self._fragment_watchdog = asyncio.create_task(self._watch_fragment_timeouts())
         logger.info("已连接 address=%s mtu=%s", self.address, getattr(self._client, "mtu_size", "unknown"))
 
@@ -185,19 +194,23 @@ class BleakTransport(BleTransport):
                         session_id=expired.session_id,
                     )
 
-    async def _next_message(self) -> Message:
+    async def _next_message(self, *, wait_while_idle: bool = False) -> Message:
         for attempt in range(3):
             queue_task = asyncio.create_task(self._queue.get())
             disconnect_task = asyncio.create_task(self._disconnected.wait())
-            done, pending = await asyncio.wait(
-                {queue_task, disconnect_task},
-                timeout=self.timeout,
-                return_when=asyncio.FIRST_COMPLETED,
-            )
-            for task in pending:
-                task.cancel()
-            if pending:
-                await asyncio.gather(*pending, return_exceptions=True)
+            tasks = {queue_task, disconnect_task}
+            try:
+                done, pending = await asyncio.wait(
+                    tasks,
+                    timeout=None if wait_while_idle else self.timeout,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+            finally:
+                pending = {task for task in tasks if not task.done()}
+                for task in pending:
+                    task.cancel()
+                if pending:
+                    await asyncio.gather(*pending, return_exceptions=True)
             if disconnect_task in done and disconnect_task.result():
                 if queue_task in done:
                     queue_task.result()
@@ -222,7 +235,7 @@ class BleakTransport(BleTransport):
             sequence = self._sequence
             self._sequence = 1 if self._sequence == 0xFFFF else self._sequence + 1
         frame_session = self._session if session_id is None else session_id
-        max_size = max(20, int(getattr(self._client, "mtu_size", 23)) - 3)
+        max_size = self.max_frame_size
         for frame in fragment_message(message_type, frame_session, sequence, cursor, payload, max_size):
             await self._client.write_gatt_char(CONTROL_UUID, frame, response=True)
         return frame_session, sequence
@@ -239,7 +252,11 @@ class BleakTransport(BleTransport):
                 return message
 
     async def protocol_info(self) -> dict:
-        return decode_json((await self._request(MessageType.GET_PROTOCOL, MessageType.PROTOCOL_INFO)).payload)
+        info = decode_json((await self._request(MessageType.GET_PROTOCOL, MessageType.PROTOCOL_INFO)).payload)
+        frame_limit = info.get("maxFrameSize")
+        if type(frame_limit) is int and frame_limit >= 20:
+            self._peer_frame_limit = frame_limit
+        return info
 
     async def device_info(self) -> dict:
         return decode_json((await self._request(MessageType.GET_DEVICE_INFO, MessageType.DEVICE_INFO)).payload)
@@ -273,6 +290,23 @@ class BleakTransport(BleTransport):
                 )
             elif message.message_type == MessageType.SYNC_COMPLETE:
                 return
+
+    async def chat_messages(self) -> AsyncIterator[Message]:
+        """Consume the existing validated, bounded reassembly queue."""
+        while self.connected:
+            yield await self._next_message(wait_while_idle=True)
+
+    async def send_chat_frames(self, frames: list[bytes]) -> None:
+        if not self.connected:
+            raise ConnectionError("BLE device disconnected")
+        for frame in frames:
+            await self._client.write_gatt_char(CONTROL_UUID, frame, response=True)
+
+    @property
+    def max_frame_size(self) -> int:
+        size = max(20, int(getattr(self._client, "mtu_size", 23)) - 3)
+        return min(size, self._peer_frame_limit) if self._peer_frame_limit is not None else size
+
 
     async def ack(self, session_id: int, sequence: int, cursor: int) -> None:
         await self._write(

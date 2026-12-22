@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     image_ai_background: str = "auto"
     image_ai_response_format: str = "b64_json"
     image_ai_watermark: bool = False
+    image_ai_official_fufu_reference_path: str = ""
     image_storage_dir: str = "./data/pet-images"
     image_max_bytes: int = 10 * 1024 * 1024
     image_daily_limit: int = 10

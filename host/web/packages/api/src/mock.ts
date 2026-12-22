@@ -218,7 +218,12 @@ export const petSnapshot: PetSnapshot = {
 }
 
 const jobs = new Map<string, PetGenerationJob>(
-  readStored<PetGenerationJob[]>(jobStorageKey, []).map((job) => [job.id, job]),
+  readStored<PetGenerationJob[]>(jobStorageKey, []).map((job) => [job.id, {
+    ...job,
+    generationMode: job.generationMode || job.input.mode || 'custom_pet',
+    reviewStatus: job.reviewStatus || (job.input.mode === 'official_fufu' ? 'pending' : 'not_applicable'),
+    firmwareEligible: job.firmwareEligible || false,
+  }]),
 )
 
 function persistJobs() {
@@ -354,14 +359,21 @@ export const mockApi = {
   async createPetJob(input: PetGenerationInput): Promise<PetGenerationJob> {
     await wait(480)
     const id = 'job_' + Date.now()
+    const normalizedInput: PetGenerationInput = input.mode === 'official_fufu'
+      ? { ...input, petId: 'fufu' as const, name: '伏伏' as const }
+      : { ...input, mode: 'custom_pet' }
     const job: PetGenerationJob = {
       id,
       status: 'queued',
       progress: 8,
       createdAt: new Date().toISOString(),
-      input,
+      input: normalizedInput,
       source: 'mock_asset',
       provider: 'mock',
+      generationMode: normalizedInput.mode || 'custom_pet',
+      officialTheme: normalizedInput.mode === 'official_fufu' ? normalizedInput.theme : undefined,
+      reviewStatus: normalizedInput.mode === 'official_fufu' ? 'pending' : 'not_applicable',
+      firmwareEligible: false,
     }
     jobs.set(id, job)
     persistJobs()
@@ -378,7 +390,7 @@ export const mockApi = {
       job.progress = 100
       job.imageUrl = '/pets/lumi.png'
       job.assetId = job.assetId || 'asset_' + id.slice(4)
-      job.petId = 'pet_lumi'
+      job.petId = job.generationMode === 'official_fufu' ? 'fufu' : 'pet_lumi'
       const assets = readAssets()
       if (!assets.some((asset) => asset.id === job.assetId)) {
         assets.unshift({
@@ -386,10 +398,14 @@ export const mockApi = {
           ownerId: 'u_001',
           generationJobId: job.id,
           imageUrl: job.imageUrl,
-          name: job.input.name,
+          name: job.input.mode === 'official_fufu' ? '伏伏' : job.input.name,
           favorite: false,
           createdAt: new Date().toISOString(),
           source: 'mock_asset',
+          generationMode: job.generationMode,
+          officialTheme: job.officialTheme,
+          reviewStatus: job.reviewStatus,
+          firmwareEligible: false,
         })
         writeStored(assetStorageKey, assets)
       }

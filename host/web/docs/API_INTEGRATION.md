@@ -234,3 +234,15 @@ server\.venv\Scripts\python.exe -m pytest tools\ble-bridge\tests -q
 ```
 
 这验证协议、分包重组、CRC、重试、重连、ACK 丢失与游标恢复，不代表真机 BLE 成功。
+
+# 官方伏伏与固件候选资产
+
+萌宠生成请求保留旧版自由字段，未传 `mode` 时按 `custom_pet` 处理。官方模式只接受：
+
+```json
+{"mode":"official_fufu","theme":"classic"}
+```
+
+服务端主题白名单为 `classic`、`christmas`、`forest_adventure`、`astronaut`；官方模式提交物种、颜色、风格、性格、名字、自由描述或审核字段会返回 422。任务响应新增 `generationMode`、`officialTheme`、`reviewStatus`、`firmwareEligible` 和 `firmwareSkinId`。旧记录按 `custom_pet / not_applicable` 兼容。
+
+用户资源内容仍由 `GET /api/v1/pets/assets/{asset_id}/content` 返回，要求资源所有者会话。管理员审核和固件候选源图接口分别为 `POST /api/v1/admin/pet-assets/{asset_id}/review` 与 `GET /api/v1/admin/pet-assets/{asset_id}/firmware-source`。只有审核通过的 `official_fufu` 可从后者下载；集成仓库中的完整交接约束见根目录 `docs/FIRMWARE_ASSET_HANDOFF.md`。

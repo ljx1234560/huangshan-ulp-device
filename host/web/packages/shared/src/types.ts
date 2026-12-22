@@ -96,8 +96,12 @@ export interface CoachingGeneration {
 export type PetSpecies = 'fox' | 'cat' | 'rabbit'
 export type PetStyle = 'celestial' | 'forest' | 'pixel'
 export type PetPersonality = 'energetic' | 'gentle' | 'curious'
+export type PetGenerationMode = 'custom_pet' | 'official_fufu'
+export type OfficialFufuTheme = 'classic' | 'christmas' | 'forest_adventure' | 'astronaut'
+export type PetAssetReviewStatus = 'not_applicable' | 'pending' | 'approved' | 'rejected'
 
-export interface PetGenerationInput {
+export interface CustomPetGenerationInput {
+  mode?: 'custom_pet'
   species: PetSpecies
   color: string
   style: PetStyle
@@ -105,6 +109,15 @@ export interface PetGenerationInput {
   name: string
   description: string
 }
+
+export interface OfficialFufuGenerationInput {
+  mode: 'official_fufu'
+  theme: OfficialFufuTheme
+  petId?: 'fufu'
+  name?: '伏伏'
+}
+
+export type PetGenerationInput = CustomPetGenerationInput | OfficialFufuGenerationInput
 
 export interface PetGenerationJob {
   id: string
@@ -123,6 +136,11 @@ export interface PetGenerationJob {
   durationMs?: number
   totalTokens?: number
   favorite?: boolean
+  generationMode: PetGenerationMode
+  officialTheme?: OfficialFufuTheme
+  reviewStatus: PetAssetReviewStatus
+  firmwareEligible: boolean
+  firmwareSkinId?: string
 }
 
 export interface PetAsset {
@@ -137,6 +155,11 @@ export interface PetAsset {
   model?: string
   width?: number
   height?: number
+  generationMode: PetGenerationMode
+  officialTheme?: OfficialFufuTheme
+  reviewStatus: PetAssetReviewStatus
+  firmwareEligible: boolean
+  firmwareSkinId?: string
 }
 
 export interface PetTask {

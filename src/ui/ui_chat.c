@@ -2,6 +2,7 @@
 
 #include "ui_ai_bridge.h"
 #include "ui_frame_seq.h"
+#include "voice_input.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -15,11 +16,14 @@ static lv_obj_t *s_pet_mini; /* 迷你宠物：离线回复时动作+语音联�
 static lv_obj_t *s_quick[4];
 static lv_obj_t *s_input;
 static lv_obj_t *s_send_btn;
+static lv_obj_t *s_voice_btn;
 static lv_obj_t *s_wait_bubble;
 static lv_obj_t *s_wait_label;
 static lv_obj_t *s_retry_row;
 static lv_timer_t *s_poll_timer;
+static lv_timer_t *s_voice_timer;
 static uint8_t s_wait_dots;
+static int s_mode_rendered = -1;
 
 static ui_ai_kind_t s_last_kind = UI_AI_KIND_GREETING;
 static char s_last_text[UI_AI_TEXT_BYTES];
@@ -135,6 +139,53 @@ static void set_inputs_enabled(int enabled)
             lv_obj_add_state(s_send_btn, LV_STATE_DISABLED);
         }
     }
+    if (s_voice_btn != NULL)
+    {
+        if (enabled) lv_obj_clear_state(s_voice_btn, LV_STATE_DISABLED);
+        else lv_obj_add_state(s_voice_btn, LV_STATE_DISABLED);
+    }
+}
+
+static void voice_poll_cb(lv_timer_t *timer)
+{
+    char text[VP_VOICE_TEXT_BYTES];
+    int mode = ui_ai_mode();
+    (void)timer;
+    if (s_mode_label != NULL && mode != s_mode_rendered)
+    {
+        lv_label_set_text(s_mode_label, mode == 2 ? "中继或网络已就绪" :
+                          mode == 1 ? "演示模式：回复为本地模拟" :
+                                      "离线时使用本地回复");
+        s_mode_rendered = mode;
+    }
+    if (vp_voice_take_text(text, sizeof(text)) && s_input != NULL)
+    {
+        lv_textarea_set_text(s_input, text);
+        ui_show_toast("转写完成，请确认后发送");
+    }
+    switch (vp_voice_take_error())
+    {
+    case 1: ui_show_toast("未识别到语音，请重试"); break;
+    case 2: ui_show_toast("语音处理失败，请重试"); break;
+    default: break;
+    }
+}
+
+static void voice_cb(lv_event_t *e)
+{
+    (void)e;
+    if (!vp_voice_host_ready())
+    {
+        ui_show_toast("请先连接语音接收端");
+        return;
+    }
+    if (vp_voice_start() != 0)
+    {
+        ui_show_toast("麦克风忙，请稍后重试");
+        return;
+    }
+    ui_note_event("CHAT_VOICE");
+    ui_show_toast("正在录音");
 }
 
 static lv_obj_t *add_system_line(const char *text)
@@ -196,7 +247,7 @@ static lv_obj_t *add_bubble(int mine, const char *text)
 static void show_waiting(void)
 {
     s_wait_bubble = add_bubble(0, "");
-    s_wait_label = lv_obj_get_child(s_wait_bubble, 0);
+    s_wait_label = lv_obj_get_child(lv_obj_get_child(s_wait_bubble, 0), 0);
     lv_label_set_text(s_wait_label, "伙伴思考中…");
     s_wait_dots = 0U;
 }
@@ -260,7 +311,7 @@ static void handle_result(const ui_ai_result_t *res)
     add_bubble(0, buf);
     if (res->source == UI_AI_SOURCE_LOCAL_FALLBACK)
     {
-        add_system_line("以上为后端离线降级回复");
+        add_system_line("以上为离线降级回复");
     }
 }
 
@@ -289,6 +340,7 @@ static void poll_cb(lv_timer_t *timer)
 static void do_send(ui_ai_kind_t kind, const char *text,
                     const char *display_text)
 {
+    /* 完全离线（AI 服务未接入）时走预设台词三件套：文字+语音+动作同源联动 */
     if (ui_ai_mode() == 0)
     {
         add_offline_reply(kind);
@@ -459,13 +511,14 @@ void ui_chat_create(void)
         lv_obj_set_flex_grow(s_mode_label, 1);
         lv_label_set_long_mode(s_mode_label, LV_LABEL_LONG_WRAP);
     }
+    s_mode_rendered = mode;
     if (mode == 1)
     {
         lv_label_set_text(s_mode_label, "演示模式：回复为本地模拟");
     }
     else if (mode == 2)
     {
-        lv_label_set_text(s_mode_label, "已接入 AI 服务");
+        lv_label_set_text(s_mode_label, "中继或网络已就绪");
     }
     else
     {
@@ -523,6 +576,12 @@ void ui_chat_create(void)
         lv_obj_set_size(s_send_btn, 64, 40);
         lv_obj_set_style_text_font(lv_obj_get_child(s_send_btn, 0),
                                    ui_font_body(), 0);
+#if defined(VELAPET_LEGACY_BLE_RELAY) || defined(VELAPET_SERIAL_RELAY)
+        s_voice_btn = ui_create_button(row, "语音", voice_cb, NULL);
+        lv_obj_set_size(s_voice_btn, 64, 40);
+        lv_obj_set_style_text_font(lv_obj_get_child(s_voice_btn, 0),
+                                   ui_font_body(), 0);
+#endif
     }
 
     /* 虚拟键盘：共享实例在顶层，绑定本页输入框 */
@@ -533,21 +592,30 @@ void ui_chat_create(void)
         lv_obj_add_event_cb(kb, keyboard_ready_cb, LV_EVENT_CANCEL, NULL);
     }
 
-    add_system_line("点下面的快捷消息，或输入文字聊天");
+    add_system_line(s_voice_btn ? "点语音录音，转写后确认并发送" : "点下面的快捷消息，或输入文字聊天");
+    s_voice_timer = lv_timer_create(voice_poll_cb, 200, NULL);
 }
 
 void ui_chat_on_destroy(void)
 {
     stop_poll_timer();
+    vp_voice_cancel();
+    if (s_voice_timer != NULL)
+    {
+        lv_timer_del(s_voice_timer);
+        s_voice_timer = NULL;
+    }
     lv_obj_add_flag(ui_keyboard(), LV_OBJ_FLAG_HIDDEN);
     s_wait_bubble = NULL;
     s_wait_label = NULL;
     s_retry_row = NULL;
     s_list = NULL;
     s_mode_label = NULL;
+    s_mode_rendered = -1;
     s_pet_mini = NULL;
     s_input = NULL;
     s_send_btn = NULL;
+    s_voice_btn = NULL;
     {
         unsigned index;
         for (index = 0U; index < 4U; ++index)

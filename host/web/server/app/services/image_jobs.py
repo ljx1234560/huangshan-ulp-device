@@ -139,6 +139,9 @@ def process_image_job(
             height=stored.height,
             favorite=False,
             source=result.source,
+            generation_mode=job.generation_mode,
+            official_theme=job.official_theme,
+            review_status="pending" if job.generation_mode == "official_fufu" else "not_applicable",
             is_demo=job.is_demo,
         )
         db.add(asset)
