@@ -1,6 +1,7 @@
 # VelaPet AI backend
 
 See [聊天信箱与生图联调](../../docs/ai-main-integration-handoff.md) for local image configuration and API paths.
+See [表宠语音](../../docs/pet-voice.md) for Windows desktop reply narration and device-format PCM export.
 
 This is the product-owned, text-chat subset migrated from the historical member
 five delivery. The model API key stays here; firmware receives only a distinct
