@@ -13,6 +13,7 @@ const router = createRouter({
         { path: '', name: 'overview', component: () => import('./pages/OverviewPage.vue') },
         { path: 'users', name: 'users', component: () => import('./pages/UsersPage.vue') },
         { path: 'devices', name: 'devices', component: () => import('./pages/DevicesPage.vue') },
+        { path: 'bluetooth', name: 'bluetooth', component: () => import('./pages/BluetoothPage.vue') },
         { path: 'ai-services', name: 'ai-services', component: () => import('./pages/AIStatsPage.vue') },
         { path: 'analytics', name: 'analytics', component: () => import('./pages/AnalyticsPage.vue') },
       ],
@@ -24,7 +25,9 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const auth = useAdminAuth()
   await auth.initialize()
-  if (!to.meta.public && !auth.isAuthenticated) return { name: 'admin-login' }
+  if (!to.meta.public && !auth.isAuthenticated) {
+    return { name: 'admin-login', query: to.name === 'bluetooth' ? { next: 'bluetooth' } : {} }
+  }
   if (to.meta.public && auth.isAuthenticated) return { name: 'overview' }
   return true
 })
