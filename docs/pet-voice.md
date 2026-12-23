@@ -46,7 +46,14 @@ tar -xf $archive -C $ttsLab
 & $py .\host\ai-backend\tools\pet_voice.py --pet mint-rabbit --text '你好呀。' --format pcm --output .\assets\generated\pet-voices\board-test.pcm
 ```
 
-锁定的 SiFli-SDK（见 [sdk.lock](../sdk.lock)）在 `middleware/audio/include/audio_server.h` 声明了两种接口。`audio_open` 接受五个参数，普通本地音乐播放使用自动路由。`audio_open2` 多一个固定设备参数。表端指定 `AUDIO_DEVICE_SPEAKER`，统一由 [ui_audio.c](../src/ui/ui_audio.c) 的播放线程调用 [pcm_playback_run](../src/services/pcm_playback.c)。业务代码不需要另行包含 `audio_types.h`。
+锁定的 [SiFli SDK](../sdk.lock) 同时提供两种接口，差异是输出设备选择。两者共用音频客户端、`audio_write()` 和 `audio_close()`。[SDK 声明](https://github.com/OpenSiFli/SiFli-SDK/blob/ce2001468f18c5b844efabc12566c8d8a241dd15/middleware/audio/include/audio_server.h#L174-L190) · [SDK 实现](https://github.com/OpenSiFli/SiFli-SDK/blob/ce2001468f18c5b844efabc12566c8d8a241dd15/middleware/audio/audio_manager/audio_server.c#L3566-L3592)
+
+| 接口 | 本地音乐 TX 的设备选择 | 仓库中的用法 |
+| --- | --- | --- |
+| `audio_open()` | 五个参数，沿用 SDK 音频路由，SDK 初始输出是板载扬声器 | 组员二早期 `ui_audio` 分支使用该路径 |
+| `audio_open2(..., AUDIO_DEVICE_SPEAKER)` | 第六个参数显式指定板载扬声器 | 当前 `main` 的 [ui_audio.c](../src/ui/ui_audio.c) 通过 [pcm_playback_run](../src/services/pcm_playback.c) 送播，`speaker_test` 诊断也显式选扬声器 |
+
+固定回复和在线回复共用 `ui_audio` 的播放线程和 `pcm_playback_run()`。接入方按 `audio_server.h` 的接口，交给播放线程有效的 PCM 缓冲区。
 
 导出的裸 PCM 为每秒 32,000 字节。当前播放入口单次最多接收 320,000 字节（10 秒），调用方在返回前保留数据。表宠播放申请 8 KiB 写缓存，[扬声器诊断](../src/diagnostics/speaker_test.c) 单独使用 16 KiB。播放时按实际写入量推进，最后一帧补静音到 1,600 字节边界，再等待缓存排空和扬声器输出。细节与实测见[试播记录](watch-voice-trial-2026-12-22.md)。
 

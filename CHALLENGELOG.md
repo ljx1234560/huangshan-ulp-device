@@ -1358,3 +1358,8 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 
 - 冻结 `ai_audio_v1` 的可选能力、字节序、分片、CRC、回执、单缓冲所有权及新请求打断语义。与现有 v1 文字、NACK 和历史同步分开验收，动态 PCM 交现有 `pcm_playback_run()` 播放。
 - 用共同仓的 C 帧编解码与 Python 分片、重组器对照 5 个线向量，验证两边编码相同、坏帧 CRC 拒绝、1,024 字节消息在 182/82 字节 Frame 下的 7/16 片和倒序重组。当前交付为协议文档，板端及中继实现和真机试听待联调。
+
+## 2026-12-23 - 语音播放接口对齐说明
+
+- 保留 `e61238a` 的 SDK 双接口核对记录，按 PR #9 的实际代码修订业务路径。旧 `ui_audio` 使用自动路由，当前 `pcm_playback_run()` 与扬声器诊断均通过 `audio_open2()` 选定板载扬声器。
+- 交叉核对锁定的 SiFli SDK 声明、实现、当前播放线程及诊断源码。在线 PCM 下发与独立板端回归仍待联调。
