@@ -46,7 +46,11 @@ tar -xf $archive -C $ttsLab
 & $py .\host\ai-backend\tools\pet_voice.py --pet mint-rabbit --text '你好呀。' --format pcm --output .\assets\generated\pet-voices\board-test.pcm
 ```
 
-PCM 每秒 32,000 字节。板端通过 `audio_open2`、`audio_write`、`audio_close` 分块送播，16 KiB 是播放缓冲，约可容纳半秒音频。4 MiB 是文件系统规划分区，声库可用额度还需实测。现有 BLE GATT 联调走文字固定回复，动态语音下发、读取和真机播放单独验收。
+锁定的 SiFli-SDK（见 [sdk.lock](../sdk.lock)）在 `middleware/audio/include/audio_server.h` 声明了两种接口。`audio_open` 接受五个参数，普通本地音乐播放使用自动路由。`audio_open2` 多一个固定设备参数。表端指定 `AUDIO_DEVICE_SPEAKER`，统一由 [ui_audio.c](../src/ui/ui_audio.c) 的播放线程调用 [pcm_playback_run](../src/services/pcm_playback.c)。业务代码不需要另行包含 `audio_types.h`。
+
+导出的裸 PCM 为每秒 32,000 字节。当前播放入口单次最多接收 320,000 字节（10 秒），调用方在返回前保留数据。表宠播放申请 8 KiB 写缓存，[扬声器诊断](../src/diagnostics/speaker_test.c) 单独使用 16 KiB。播放时按实际写入量推进，最后一帧补静音到 1,600 字节边界，再等待缓存排空和扬声器输出。细节与实测见[试播记录](watch-voice-trial-2026-12-22.md)。
+
+当前中继传输 AI 回复文本和转写文本。桌面 Kokoro 的 PCM 导出格式与播放入口一致。动态语音下发、分片组装、超长回复处理和板端排队播放仍需单独实现与验收。4 MiB 是文件系统规划分区，声库可用额度还需实测。
 
 ## 固定回复声库验收包
 

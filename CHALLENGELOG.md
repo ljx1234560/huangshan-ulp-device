@@ -1334,3 +1334,21 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 ### 最终状态与风险
 - 当前运行 107DC42D 主程序，电脑蓝牙开启，唯一 CH340 交由语音中继占用。共享管理端 http://127.0.0.1:18555/bluetooth 与 AI 后端保留运行。首连或重新授权可能短暂中断聊天与转写，稳定后已验证并行运行。仅本机当前会话，关闭服务或重启后需按文档启动。
 - 本轮仅 USB 供电，无电池。实测 VBAT 不换算电池百分比。当前步数是开机累计，摆动触发计数不能证明行走精度。后续需验证已知步数、静止误计、日切与持久化、实际升级变化和接入真实电池后的电量标定。
+
+## 2026-12-23 - 汇合手表试烧、桌面语音与 Web 蓝牙实况
+
+### 目标与范围
+- 在独立分支 codex/watch-voice-1223 上整合组员二、组员四、昨日手表试烧以及共享中继与 Web 实况。项目负责人授权同一份 PR，评审由负责人安排，满足仓库评审要求后才可合入 main。保留原硬件与试烧工作树。
+
+### 决策与修改
+- git fetch --no-tags origin main member-2/pose-rgb565-fix、gh pr view 8 核对 main 为 9ea30f9，PR #8 最终源提交为 071aa33。相比试烧时的 990398f，新增声库交接文档与日志。8fd1e5c 在主线基础上合并 db0f56c，保留双方的日志、固定音库链接与历史提交。e41f957 合并组员二的 239ce95，保留其前置声明位置，消除 Git 自动合并后出现的重复声明。src/ui/ui_chat.c 与 239ce95 内容一致。
+- 用 git merge-base --is-ancestor 验证 e57bf06、763e7e9、24600bb、9970091、40e0515、239ce95、9ea30f9、5fc9724、9c86ffc、88f782d、69497b5、db0f56c 均已纳入。保留短写重试、尾块补齐、排空等待、单次气泡定时器清理及长按松手保护。固定 SDK 的 middleware/audio/include/audio_server.h 同时声明 audio_open 和 audio_open2。核查 audio_manager/audio_server.c，普通播放可自动路由，板载扬声器由 pcm_playback_run 显式指定 AUDIO_DEVICE_SPEAKER。更新 docs/pet-voice.md 和 docs/watch-voice-trial-2026-12-22.md，区分 8 KiB 播放写缓存和 16 KiB 诊断写缓存。
+- f7616a4 按清单核对并纳入昨日 37 个改动文件和追加日志。包括 project/proj.conf、src/main.c、src/diagnostics、src/services、host/ble-ai-bridge、host/local-asr、host/web、测试脚本与文档，详见上一条。硬件线复核 ADC、IMU、GATT 和音频，手表端复核手势及快照，Web 线复核页面、协议和访问范围，后端线复核中继与桌面语音对接。当前默认配置保留已验收的 20 字节实验中继，不与正式 Sync v1 同时启用。
+
+### 验证
+- scripts/verify-sdk-lock.ps1 -SdkRoot <外置 SDK>、scripts/doctor.ps1 和 scripts/build.ps1 -Jobs 12 通过，目标 sf32lb52-lchspi-ulp_hcpu。默认镜像 7079860 字节，SHA256 38AFB8F40F7133913B7018812B296295A8663E254032AE0D487D7DAD577351B6，无问候试验命令。python tests/hardware-in-loop/prepare_greeting.py <验收包> 六条校验通过，VELAPET_GREETING_TEST=1 构建 7136544 字节，SHA256 689A4ED90E16EDC359CE05026504CE868A89E8FB0EAF5A78B63202BAB415BFD4。逐字节对比昨日 107DC42D 镜像，仅偏移 0x97F9F 的编译日期由 22 日变为 23 日。两次检查固件符号均有 38 个姿态、12 组皮肤、13 个内置语音及 audio_open2、共享中继和快照诊断。
+- scripts/test-unit.ps1 通过 5/6/7 例与快照向量测试，scripts/test-ai-mailbox.ps1 三种模式通过。node scripts/test-frame-durations.js 57 项、node scripts/test-talk-audio.js 46 项通过。按试播文档用 gcc 编译并执行 tests/unit/test_pcm_playback.c 通过。将当前手势回调放入昨日的主机模拟环境，gcc -std=c99 test-results/gesture.c -o test-results/gesture.exe 后运行，长按松手、单击与双击回归通过。
+- host/web 下 pnpm install --offline --frozen-lockfile --ignore-scripts 和 pnpm check 通过，23 项测试与双端构建成功，保留大分包提示。python -m unittest discover -s host/ble-ai-bridge/tests 5 项、host/local-asr/tests 7 项、scripts/test-ai-backend.ps1 40 项通过，保留 Starlette 弃用提示。文档相对链接及 git diff --check 通过。新增内容检查未发现实际蓝牙地址、凭证或本机配置，测试仅使用全零占位地址。
+
+### 最终状态与风险
+- 本轮只做源码汇合、构建和主机测试，未烧录、未开串口或中断中继。69497b5 长按松手待真机复测。动态 TTS 下发、真实行走精度和电池电量标定未验收。固件、音库验收包、环境和本机日志未加入版本库。合并前等待负责人组织跨线评审。
