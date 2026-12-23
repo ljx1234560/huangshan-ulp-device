@@ -1363,3 +1363,10 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 
 - 保留 `e61238a` 的 SDK 双接口核对记录，按 PR #9 的实际代码修订业务路径。旧 `ui_audio` 使用自动路由，当前 `pcm_playback_run()` 与扬声器诊断均通过 `audio_open2()` 选定板载扬声器。
 - 交叉核对锁定的 SiFli SDK 声明、实现、当前播放线程及诊断源码。在线 PCM 下发与独立板端回归仍待联调。
+
+
+## 2026-12-23 - Windows 中继下发动态语音
+
+- 为 `velapet-bridge chat` 增加 `--voice`。保留现有文字回复，设备协商 `ai_audio_v1` 后在 Windows 本地合成裸 PCM，按 BEGIN、DATA、COMMIT 停等发送。分片和状态回执可重传。新请求取消旧合成或下发，已入队的播放通过手表回报最终状态。
+- Windows 桥接 31 项测试通过。另用真实 Kokoro 合成问候，生成 63,162 字节（约 1.97 秒），模拟接收端验证缺片 NACK、整段 CRC32 及丢失 COMMIT 回执后的幂等重传。新请求测试覆盖合成、传输和模拟播放三个时机。检查了 `chat --help` 的实用入口。
+- 据 12 月 23 日真机回传，镜像 `107DC42D` 上三个长按稳定，验收包问候句回执为 `bytes=56412 padding=1188 drained=1 close=0`。这台电脑扫描时蓝牙无线电处于关闭状态，当前主线手表还未实现 `ai_audio_v1` 的接收路径。动态语音真机联调待板端接入。

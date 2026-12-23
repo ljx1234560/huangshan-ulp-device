@@ -43,6 +43,10 @@ class MessageType(IntEnum):
     ACK = 0x11
     NACK = 0x12
     CHAT_RESULT = 0x30
+    AUDIO_BEGIN = 0x31
+    AUDIO_DATA = 0x32
+    AUDIO_COMMIT = 0x33
+    AUDIO_ABORT = 0x34
     GET_PET_SNAPSHOT = 0x20
     PING = 0x7E
     CANCEL = 0x7F
@@ -53,6 +57,7 @@ class MessageType(IntEnum):
     HISTORY_RECORDS = 0x90
     SYNC_COMPLETE = 0x91
     CHAT_REQUEST = 0xB0
+    AUDIO_STATUS = 0xB1
     PET_SNAPSHOT = 0xA0
     ERROR = 0xE0
 

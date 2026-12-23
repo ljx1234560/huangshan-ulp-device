@@ -31,6 +31,7 @@ def parser() -> argparse.ArgumentParser:
     chat.add_argument("--serial", required=True)
     chat.add_argument("--api-url", default="http://127.0.0.1:8000")
     chat.add_argument("--probe", action="store_true", help="return a fixed GATT result without HTTP")
+    chat.add_argument("--voice", action="store_true", help="send optional local Kokoro audio over BLE Sync v1")
     chat.add_argument("--attempts", type=int, choices=range(1, 6), default=3)
     return root
 
@@ -45,14 +46,23 @@ async def run(args: argparse.Namespace) -> int:
 
     if args.command == "chat":
         from .chat import ChatBridgeRunner, LocalTransportProbe
+
+        backend = Path(__file__).resolve().parents[4] / "ai-backend"
+        voice = None
+        if args.voice:
+            from .voice import KokoroReply
+
+            sys.path.insert(0, str(backend / "tools"))
+            voice = KokoroReply()
         if args.probe:
-            relay = LocalTransportProbe()
+            relay = LocalTransportProbe(voice=args.voice)
         else:
-            sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "ai-backend"))
+            sys.path.insert(0, str(backend))
             from velapet_backend.chat_relay import ChatRelayClient
             token = os.getenv("VELAPET_RELAY_TOKEN") or getpass.getpass("AI backend device token: ")
             relay = ChatRelayClient(args.api_url, token)
-        await ChatBridgeRunner(BleakTransport(args.address), relay, args.serial).serve_with_reconnect(args.attempts)
+        runner = ChatBridgeRunner(BleakTransport(args.address), relay, args.serial, voice_renderer=voice)
+        await runner.serve_with_reconnect(args.attempts)
         return 0
 
     password = getpass.getpass("VelaPet 密码（仅用于本次授权，不保存）: ")
