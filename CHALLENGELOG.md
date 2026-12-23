@@ -1221,3 +1221,9 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 ## 2026-12-22 - 固定回复验收包交接
 
 - 在 `docs/pet-voice.md` 登记六条固定回复的发布附件和试播步骤。核对公开附件可见、SHA-256 与本地一致。板端试播待现场确认。
+
+
+## 2026-12-23 - 表宠语音播放接口对齐
+
+- 核对 `sdk.lock` 固定的 `ce2001468` 头文件和实现。组员二 `ui_audio` 的常规播放使用 `audio_open()`，扬声器诊断用 `audio_open2(..., AUDIO_DEVICE_SPEAKER)` 固定出声设备。两者共用同一音频客户端和 PCM 写入接口。
+- 更新 `docs/pet-voice.md`，记录 16 kHz 单声道 S16LE、动态 PCM 的播放线程与缓冲生命周期，以及送播返回值。对照前端分支 `239ce95` 和当前诊断源码检查文档与链接，板端在线播放留待联调。

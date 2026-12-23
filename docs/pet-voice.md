@@ -46,7 +46,18 @@ tar -xf $archive -C $ttsLab
 & $py .\host\ai-backend\tools\pet_voice.py --pet mint-rabbit --text '你好呀。' --format pcm --output .\assets\generated\pet-voices\board-test.pcm
 ```
 
-PCM 每秒 32,000 字节。板端通过 `audio_open2`、`audio_write`、`audio_close` 分块送播，16 KiB 是播放缓冲，约可容纳半秒音频。4 MiB 是文件系统规划分区，声库可用额度还需实测。现有 BLE GATT 联调走文字固定回复，动态语音下发、读取和真机播放单独验收。
+PCM 每秒 32,000 字节。业务播放复用组员二分支的 `ui_audio`。它通过 `audio_open(AUDIO_TYPE_LOCAL_MUSIC, AUDIO_TX, ...)` 创建播放客户端，设置 16 kHz、16 位、单声道，从播放线程和缓存回调分块调用 `audio_write()`，结束后调用 `audio_close()`。[组员二的 ui_audio 实现](https://github.com/ljx1234560/huangshan-ulp-device/blob/239ce95f7ceb901fc2d5bcf7e9f62b193d900541/src/ui/ui_audio.c#L79-L123)
+
+锁定的 SiFli SDK `ce2001468` 同时提供以下两个接口，两者共用 `audio_client_init()`。[SDK 接口声明](https://github.com/OpenSiFli/SiFli-SDK/blob/ce2001468f18c5b844efabc12566c8d8a241dd15/middleware/audio/include/audio_server.h#L174-L190) · [SDK 实现](https://github.com/OpenSiFli/SiFli-SDK/blob/ce2001468f18c5b844efabc12566c8d8a241dd15/middleware/audio/audio_manager/audio_server.c#L3566-L3592)
+
+| 用途 | 接口 | 播放设备 |
+| --- | --- | --- |
+| `ui_audio` 业务播报 | `audio_open()` | 本地音乐 TX 沿用 SDK 路由。SDK 初始化时默认使用板载扬声器 |
+| `speaker_test` 硬件诊断 | `audio_open2(..., AUDIO_DEVICE_SPEAKER)` | 显式指定板载扬声器 |
+
+验收包 `README.md` 中的 `audio_open2()` 是 `speaker_test` 的诊断示例。该诊断使用 16 KiB 缓冲，组员二的 `ui_audio` 使用自身的缓存设置。送播指针按 `audio_write()` 实际写入的字节数推进，返回 0 时等待下一次可写机会。自然播完时留出尾部缓存的播放时间，再关闭客户端。[扬声器诊断](../src/diagnostics/speaker_test.c#L20-L76) · [SDK 写入行为](https://github.com/OpenSiFli/SiFli-SDK/blob/ce2001468f18c5b844efabc12566c8d8a241dd15/middleware/audio/audio_manager/audio_server.c#L3594-L3641)
+
+`ui_audio_play(voice_id)` 当前按编号播放内置 PCM。固定回复可以放进现有音频表验收。在线回复由电脑生成同规格 PCM 后，设备仍需接收数据并交给同一条播放线程，缓冲区应保留到播放结束或取消。动态数据接入和真机播放单独验收。[ui_audio 对外接口](https://github.com/ljx1234560/huangshan-ulp-device/blob/239ce95f7ceb901fc2d5bcf7e9f62b193d900541/src/ui/ui_audio.h#L25-L35)
 
 ## 固定回复声库验收包
 
