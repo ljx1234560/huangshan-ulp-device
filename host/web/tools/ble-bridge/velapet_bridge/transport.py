@@ -77,6 +77,8 @@ class BleakTransport(BleTransport):
         self._queue: asyncio.Queue[Message] = asyncio.Queue(maxsize=8)
         self._reassembler = Reassembler(timeout_seconds=timeout, max_messages=4, max_buffered_bytes=64 * 1024)
         self._sequence = 1
+        self._sequence_limit = 0xFFFF
+        self._write_lock = asyncio.Lock()
         self._session = 0
         self._peer_frame_limit = None
         self._fragment_watchdog: asyncio.Task | None = None
@@ -105,6 +107,8 @@ class BleakTransport(BleTransport):
 
         logger.info("连接中 address=%s", self.address)
         self._disconnected.clear()
+        self._sequence = 1
+        self._sequence_limit = 0xFFFF
         self._session = 0
         self._peer_frame_limit = None
         self._queue = asyncio.Queue(maxsize=8)
@@ -233,11 +237,11 @@ class BleakTransport(BleTransport):
             raise ConnectionError("BLE device is not connected")
         if sequence is None:
             sequence = self._sequence
-            self._sequence = 1 if self._sequence == 0xFFFF else self._sequence + 1
+            self._sequence = 1 if self._sequence == self._sequence_limit else self._sequence + 1
         frame_session = self._session if session_id is None else session_id
         max_size = self.max_frame_size
-        for frame in fragment_message(message_type, frame_session, sequence, cursor, payload, max_size):
-            await self._client.write_gatt_char(CONTROL_UUID, frame, response=True)
+        frames = fragment_message(message_type, frame_session, sequence, cursor, payload, max_size)
+        await self.send_chat_frames(frames)
         return frame_session, sequence
 
     async def _request(self, request_type: MessageType, response_type: MessageType, payload: bytes = b"") -> Message:
@@ -256,6 +260,9 @@ class BleakTransport(BleTransport):
         frame_limit = info.get("maxFrameSize")
         if type(frame_limit) is int and frame_limit >= 20:
             self._peer_frame_limit = frame_limit
+        capabilities = info.get("capabilities", ())
+        if "ai_chat_v1" in capabilities and "ai_audio_v1" in capabilities:
+            self._sequence_limit = 0x7FFF
         return info
 
     async def device_info(self) -> dict:
@@ -297,10 +304,16 @@ class BleakTransport(BleTransport):
             yield await self._next_message(wait_while_idle=True)
 
     async def send_chat_frames(self, frames: list[bytes]) -> None:
-        if not self.connected:
-            raise ConnectionError("BLE device disconnected")
-        for frame in frames:
-            await self._client.write_gatt_char(CONTROL_UUID, frame, response=True)
+        from bleak.exc import BleakError
+
+        async with self._write_lock:
+            if not self.connected:
+                raise ConnectionError("BLE device disconnected")
+            try:
+                for frame in frames:
+                    await self._client.write_gatt_char(CONTROL_UUID, frame, response=True)
+            except BleakError as exc:
+                raise ConnectionError("BLE Control write failed") from exc
 
     @property
     def max_frame_size(self) -> int:
