@@ -129,10 +129,12 @@ void ui_particles_rain(lv_obj_t *parent)
         lv_anim_set_ready_cb(&a, particle_done_cb);
         lv_anim_start(&a);
 
-        /* 横向轻微摇摆（同时结束，不参与删除） */
+        /* 横向轻微摇摆（同时结束，不参与删除）。
+         * 起点必须取粒子初始 x——写死 0 会把所有星星拉到左边缘（真机 bug） */
         lv_anim_init(&a);
         lv_anim_set_var(&a, label);
-        lv_anim_set_values(&a, 0, lv_rand(-8, 8));
+        lv_anim_set_values(&a, lv_obj_get_x(label),
+                           lv_obj_get_x(label) + lv_rand(-8, 8));
         lv_anim_set_time(&a, dur);
         lv_anim_set_exec_cb(&a, x_exec_cb);
         lv_anim_start(&a);
