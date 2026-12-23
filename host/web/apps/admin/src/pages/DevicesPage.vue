@@ -23,7 +23,7 @@ onMounted(async()=>{try{[devices.value,overview.value]=await Promise.all([adminA
 </script>
 <template>
   <div class="admin-page">
-    <div class="admin-page-head"><div><h2>设备管理</h2><p>监控绑定、固件、同步与异常状态。</p></div><button class="secondary-btn">导出设备清单</button></div>
+    <div class="admin-page-head"><div><h2>设备管理</h2><p>监控绑定、固件、同步与异常状态。</p></div><div class="admin-filter"><router-link to="/bluetooth" class="secondary-btn">蓝牙直连</router-link><button class="secondary-btn">导出设备清单</button></div></div>
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false"/>
     <section class="kpi-grid device-kpis"><KpiCard label="已绑定设备" :value="String(overview?.boundDevices ?? boundCount)" icon="▣" tone="blue"/><KpiCard label="24h 活跃设备" :value="String(overview?.activeDevices ?? activeCount)" icon="↗" tone="mint"/><KpiCard label="同步成功率" :value="Math.round((overview?.syncSuccessRate||0)*1000)/10+'%'" icon="✓" tone="violet"/><KpiCard label="同步失败次数" :value="String(failureCount)" icon="!" tone="orange"/></section>
     <section class="admin-surface admin-pad admin-table-surface">
@@ -36,7 +36,7 @@ onMounted(async()=>{try{[devices.value,overview.value]=await Promise.all([adminA
         <el-table-column label="绑定" width="90"><template #default="{row}"><span :class="['status-chip',row.bound?'ok':'warn']">{{ row.bound?'已绑定':'未绑定' }}</span></template></el-table-column>
         <el-table-column label="电量" width="90"><template #default="{row}">{{ row.battery===undefined?'—':row.battery+'%' }}</template></el-table-column>
         <el-table-column label="最近同步" min-width="140"><template #default="{row}">{{ formatDateTime(row.lastSyncAt) }}</template></el-table-column>
-        <el-table-column label="当前连接" min-width="150"><template #default="{row}">{{ row.bridge?.connected ? 'BLE 已连接' : row.bridge?.running ? '桥接运行，BLE 未连接' : '桥接未运行' }}</template></el-table-column>
+        <el-table-column label="后台桥接" min-width="150"><template #default="{row}">{{ row.bridge?.connected ? 'BLE 已连接' : row.bridge?.running ? '桥接运行，BLE 未连接' : '桥接未运行' }}</template></el-table-column>
         <el-table-column label="同步状态" min-width="145"><template #default="{row}"><span class="status-chip" :class="row.syncState==='synced'?'ok':row.syncState==='error'?'error':'warn'">{{ syncStateLabel(row.syncState) }}</span></template></el-table-column>
         <el-table-column label="异常说明" min-width="190"><template #default="{row}">{{ row.anomaly||'—' }}</template></el-table-column>
       </el-table>

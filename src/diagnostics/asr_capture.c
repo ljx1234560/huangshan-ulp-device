@@ -254,6 +254,12 @@ static void asr_capture_worker(void *argument)
     s_state = ASR_DONE;
 }
 
+int velapet_asr_capture_busy(void)
+{
+    const enum asr_capture_state state = s_state;
+    return state >= ASR_STARTING && state <= ASR_DUMPING;
+}
+
 int velapet_asr_capture_start(void)
 {
     rt_thread_t worker;

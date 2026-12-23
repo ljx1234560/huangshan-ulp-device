@@ -50,7 +50,7 @@ async def read_request(client: BleakClient, sequence: int, payload: bytes) -> tu
 
 
 def call_backend(base_url: str, token: str, kind: str, message: str,
-                 timeout: float) -> tuple[bytes, bool]:
+                 timeout: float, *, on_source=None) -> tuple[bytes, bool]:
     body = {
         "device_id": "huangshan-watch-dev",
         "prompt_type": kind,
@@ -73,7 +73,12 @@ def call_backend(base_url: str, token: str, kind: str, message: str,
     encoded = reply.encode("utf-8")
     if len(encoded) > MAX_REPLY_BYTES:
         raise ValueError("backend reply exceeds watch buffer")
-    return encoded, result.get("source") == "local_fallback"
+    source = result.get("source")
+    if source not in ("deepseek", "mimo", "local_fallback"):
+        raise ValueError("unknown backend source")
+    if on_source:
+        on_source(source)
+    return encoded, source == "local_fallback"
 
 
 async def deliver(client: BleakClient, sequence: int, reply: bytes,

@@ -44,8 +44,11 @@ def receive_line(port: serial.Serial, deadline: float) -> str:
 
 def capture(port: serial.Serial, *, auto_go: bool = False,
             watch_button: bool = False,
+            reset_input: bool = True,
+            recording: threading.Event | None = None,
             ready_event: threading.Event | None = None) -> bytes:
-    port.reset_input_buffer()
+    if reset_input:
+        port.reset_input_buffer()
     if watch_button:
         if ready_event is not None:
             ready_event.set()
@@ -60,6 +63,8 @@ def capture(port: serial.Serial, *, auto_go: bool = False,
             if "[asr] result=FAIL" in line:
                 raise RuntimeError(line)
             if "[asr] state=CAPTURING" in line:
+                if recording is not None:
+                    recording.set()
                 break
     else:
         port.write(b"asr_capture arm\r\n")

@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import { reactive } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { apiMode } from '@velapet/api'
 import { useAdminAuth } from '../stores/auth'
 
 const auth = useAdminAuth()
+const route = useRoute()
 const router = useRouter()
 const form = reactive({ email: 'admin@velapet.cn', password: apiMode === 'real' ? 'VelaPetAdmin123!' : 'velapet-admin-demo' })
 async function submit(){
   if(!form.email || !form.password) return ElMessage.warning('请输入账号和密码')
-  try{ await auth.login(form.email,form.password); ElMessage.success(apiMode === 'real' ? '管理员登录成功' : '已进入运营演示环境'); router.push('/') }
+  try{
+    await auth.login(form.email,form.password)
+    ElMessage.success(apiMode === 'real' ? '管理员登录成功' : '已进入运营演示环境')
+    router.push({ name: route.query.next === 'bluetooth' ? 'bluetooth' : 'overview' })
+  }
   catch(error){ ElMessage.error(error instanceof Error ? error.message : '登录失败') }
 }
 </script>

@@ -1221,3 +1221,134 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 ## 2026-12-22 - 固定回复验收包交接
 
 - 在 `docs/pet-voice.md` 登记六条固定回复的发布附件和试播步骤。核对公开附件可见、SHA-256 与本地一致。板端试播待现场确认。
+
+## 2026-12-22 - 本地合并展示主页与桌面语音、检查 Web 和试播伏伏
+
+### 目标与范围
+- 在独立工作树 codex/integrate-velapet-1222 合并本轮队员交付，保留原硬件工作区和 main。用户确认供电、跳线、USB、扬声器，授权两轮先备份后仅写主分区、各播放一次问候、恢复中继和本地提交。未推送或发布。
+
+### 决策与修改
+- git fetch --no-tags origin、git ls-remote --heads origin 和 gh pr list/view 核对分支与分叉库 PR。origin/main 为 430ecbf，Web 分支 166d62f、862c942、49820ea 和组员四 24f22e4 已在主线。git merge --ff-only origin/member-2/pose-rgb565-fix 到 40e0515，包含 9970091。git fetch origin refs/pull/8/head:refs/remotes/origin/pr/8，git merge --no-ff --no-commit origin/pr/8 后本地提交 5fc9724，合入 990398f 的桌面朗读与 PCM 导出。PR #1 的桌面工具已于上轮提取，旧 PR 与主线冲突，未重复合入。历史备份及姿态试验分支保留。
+- 9c86ffc 修正 src/ui/ui_audio.*、ui_chat.c、ui_home.c，新增 src/services/pcm_playback.*、tests/unit/test_pcm_playback.c 和 tests/hardware-in-loop 下准备脚本及试播命令。同步 src/SConscript、tools/stub、.gitignore 和 docs/watch-voice-trial-2026-12-22.md。请组员二复核手势、字幕计时与聊天，硬件线复核播放服务，组员四复核桌面导出。88f782d 单独在 project/proj.conf 启用 20 字节开发中继，不作为默认发布配置。
+- SDK 实际由 audio_server.h 提供类型，删除无效 audio_types.h 引用，补 add_system_line 和 add_bubble 的前置声明。处理短写、排空超时、连点和气泡一次性定时器失效。保留 11/15 音量。线上模型文本没有对应手表实时语音合成，仅完全离线预设分支有聊天播音。
+
+### 验证
+- scripts/verify-sdk-lock.ps1 -SdkRoot <外置 SDK>、scripts/doctor.ps1、scripts/test-unit.ps1（5/6/7）、scripts/test-ai-mailbox.ps1（三种模式）通过。沙箱内工具链报 WinError 623，授权后可用。node scripts/test-frame-durations.js 57 项、node scripts/test-talk-audio.js 46 项通过。首轮编译发现前述头文件和声明错误，修复后完整构建通过。PCM 主机测试修正桩重置时钟的问题后通过，覆盖短写、零写超时、中断、对齐与关闭失败。
+- Web 隔离环境按锁文件执行 pnpm install --frozen-lockfile --ignore-scripts 和 pnpm check，通过类型检查、共享库 2 项、API 6 项和双端构建，保留分包过大警告。两个页面应用没有自带测试。server 与 tools/ble-bridge 分别执行 python -m pytest tests，97 和 25 项通过。无头 Edge 用本机 pages.cjs 及 real-pages.cjs 分别验证 Mock 与 Real，用户 7 页、管理 5 页均能登录后加载。Real 使用临时 SQLite 种子数据，登录前会话查询返回 401，登录及后续 33 个请求为 200。未验证真机运动同步、PostgreSQL 或付费生图。导出按钮未绑定，部分转化及成长历史仍静态，未见商品或订单路由。
+- scripts/test-ai-backend.ps1 40 项通过，保留 Starlette 弃用提示。按 docs/pet-voice.md 校验 Kokoro 模型并执行 python host/ai-backend/tools/desktop_smoke.py 及 --voice，两次通过，系统播放入口被测试桩拦截。用 tests/hardware-in-loop/prepare_greeting.py 核对来源仓库 36tar/huangshan-ulp-device 发布 pet-voice-acceptance-v0.1.0，六条 PCM 和 WAV 一致。VELAPET_GREETING_TEST=1 下 scripts/build.ps1 -Jobs 12，保留 SDK 链接警告。两轮均确认 AUDIO、AUDIO_USING_MANAGER、图像、中继配置及镜像内 38 个姿态、12 个皮肤数组、13 段内置语音和原始问候。
+- 在原会话释放串口后，scripts/ports.ps1、scripts/serial-command.ps1 -Port COMx -Command ble_test、scripts/flash-main-trial.ps1 -Port COMx -Confirm。首轮备份 releases/pre-voice-trial-20261222-164600-main-8MiB.bin 的 SHA256 为 2E3B60AF28487B02B1AAD148EEBDA7DB993EDC83041BA06DEAAD42B511F99990，程序匹配 e57bf06。首版 7129868 字节，SHA256 2BF7C55845F0D27D81AD7392FC0C88D77F1A70D1C65695B95C8147B9CC9C7DF7，Verify success。help、ui_status、greeting_test 核对，用户确认整句清晰、无杂音截断、音量合适。首版写入 56412 字节，drained=0 close=0，未通过缓存排空检查。恢复 BLE 和语音后再经用户授权复测。
+- 锁定 SDK 的音频服务每次只取整块 1600 字节，修正版增加 1188 字节静音。第二轮备份 releases/pre-voice-trial-20261222-165354-main-8MiB.bin 的 SHA256 为 48B39FC97ACD35C36A67B33C8C69C272FEA3EA8FE6065B36821C0AA914DAE495，逐字节匹配首版程序。
+- 第二轮在 0x12020000 写入并校验成功，未动引导程序和分区表。88f782d 对应 releases/watch-voice-88f782d-20261222.bin，7130068 字节，SHA256 DB5E07E8B0FBF5AAE138A35AE6A6DA7558E6AB49F3824B4790934E48850CAA71。greeting_test 回执 MANUAL_CONFIRM bytes=56412 padding=1188 drained=1 close=0，音频关闭。用户确认第二次问候同样完整清晰、无杂音、音量合适。
+- 16:58:27 本机中继重连，session=1，20 字节、connected=1、VOICE_READY。最初 ui_status WAITING taps=0，随后有真实导航、签到和 PET_TAP1、PET_TAP2、PET_LONG 事件。用户确认三种手势动作与声音对应、字幕同步、连点正常、音量合适。17:00:50 PET_LONG 后一秒出现 PET_TAP1，clip=7 在 56000 字节时被打断，不能仅凭日志区分用户另点与松手误触。
+- 锁定 SDK 的 lv_indev.c 在长按松手后仍发 CLICKED。在本机 test-results/check-hold.c 用提取的回调模拟按下、长按、释放，复现 LONG SINGLE。69497b5 修正 src/ui/ui_anim.c 和 ui_anim.h，已处理长按时忽略本次松手点击。gcc -std=c99 test-results/check-gestures.c -o test-results/check-gestures.exe 并执行，模拟长按释放、单击、双击通过。帧与语音脚本、完整构建及镜像资源复核均通过。候选镜像 7130076 字节，SHA256 C6D2DB74AB9959A0CD1480C346713D35D27F5EC6E3D93294403DAE3127753159。
+
+### 最终状态与风险
+- 保留用户已验收的 88f782d 主程序，另存长按修复候选镜像 releases/watch-voice-69497b5-20261222.bin。候选未烧录，长按释放后不再误触的真机确认待下一轮。真实画面与听感按用户反馈记录，不能推断所有皮肤或连续压力场景均通过。
+- 电脑蓝牙开启，CH340 由联合语音中继占用，回环后端和中继保持运行。在原产品工作区的 test-results/session-20261222-final 下查看 voice-relay.log、voice-backend.log，创建 stop 文件可结束本机服务。17:02:30 同一会话读取 502 次。新版已核对 BLE 和语音握手，尚未在此版重复云端请求或完整语音转写。测语音时保持 USB 连接，点语音后检查转写，手动发送，复核后端来源与板端回执。
+- Web 复核细节见 docs/web-review-2026-12-22.md。正式版 Web 同步、运营导出与商品功能待组员三、四评审。编译和验证过程未更改外置 SDK。
+
+## 2026-12-22 - 管理端用浏览器直连手表并可视化诊断采样
+
+### 目标与范围
+- 在本地集成分支 codex/integrate-velapet-1222 的 db0f56c 上开发，供组员三评审。使用已有 GATT 读取能力，不改固件、跨线接口、账号权限或后台同步统计。模拟演示和本机蓝牙分离。
+
+### 决策与修改
+- host/web/apps/admin/src 下的 router.ts、layouts/AdminLayout.vue、pages/DevicesPage.vue、pages/LoginPage.vue 增加管理员入口、深链接登录回跳和后台桥接标识。新增 pages/BluetoothPage.vue、bluetooth/watchGatt.ts、bluetooth/useWatchLink.ts、bluetooth/useWatchLink.test.ts。新增 host/web/docs/WEB_BLUETOOTH.md，更新 host/web/README.md。
+- 按 src/services/ble_service.c 的广播名称筛选 VelaPet-BLE，首次读到 4 字节诊断数据才显示连接成功。按 src/services/vp_ble_chat_gatt.c 选读 Sync v1 的序列号、协议和传输状态。保留手表当前配置，页面不访问 AI 特征，不下发指令，不将调试值映射为步数、电量或云端连接状态。
+- 首次读取后支持单次和每批 10 次串行读取、停止、断连、曲线、成功与总次数与标明来源的 CSV。最近 60 条保留在页面内存，新会话清空。模拟模式不请求蓝牙，设备身份与后端账号无绑定关系。
+
+### 验证
+- 在 host/web 执行 pnpm check。首轮构建后补入测试，单独执行 pnpm --filter @velapet/admin test 与 typecheck，修正测试中 DataView 泛型不一致，新增连接晚到和断开时跨会话隔离两例。最终 pnpm check 通过类型检查、管理端 11 项、共享库 2 项、API 6 项及管理端和用户端构建。用户端无自带测试。保留原有分包超过 500 kB 的提示。
+- 5174 端口被 Windows 拒绝监听。用 Vite preview --host 127.0.0.1 --port 18553 --strictPort 启动本机管理端，/bluetooth 返回 200。执行本地 node test-results/ble-page.cjs，无头 Edge 核对鉴权回跳、设备页入口、模拟演示首次加 10 次读取、曲线、CSV 共 11 条且来源为 demo、390 像素宽布局、无蓝牙时提示。通过注入 GATT 测试替身核对只读特征、单次、停止、意外断开、重连和离页释放。截图在本地 test-results/ble-demo.png 与 ble-mobile.png。
+- VITE_API_MODE=real 下执行管理端 pnpm exec vite build，临时 SQLite 演示库搭配 uvicorn 和 node test-results/ble-real.cjs。登录前 me 和 refresh 均为 401，登录后 14 个请求返回 200。管理端 6 页能加载且模拟手表可用。临时后端已停止。git diff --check、新增文件空白检查和文档相对链接检查通过。
+
+### 最终状态与风险
+- scripts/ports.ps1 确认一块 CH340，端口仍由原语音中继占用。18:57:19 原中继会话 2 心跳 reads=2563、mode=backend。本轮未由浏览器实际选择手表，未打开串口执行 ble_test 或改动蓝牙、供电、Flash。未修改固件，无需重建。沿用 88f782d，未重测语音或云模型。保留本机管理端 Mock 预览。未提交或推送。
+- 后续须在有人可操作浏览器选表时短暂释放中继，按 host/web/docs/WEB_BLUETOOTH.md 对照板端 ble_test、实采 CSV 与恢复后的中继心跳。诊断服务不提供实时运动、任务或电池数据。真实业务同步与授权写入仍需对应负责人评审。
+- 19:07 最终复查更新。原中继最后正常心跳为 18:57:49，18:57:59 出现 SerialException，随后连接超时，19:07:41 仍在重试。重新执行 scripts/ports.ps1 和 Get-PnpDevice -PresentOnly -Class Ports，只有蓝牙虚拟串口，已无 CH340，无法执行 ble_test。BleakScanner.discover(timeout=10, return_adv=True) 能发现其他广播，未发现 VelaPet-BLE，未建立额外连接。后端 /health 正常，管理端预览 /bluetooth 返回 200。未切换中继或重启蓝牙。恢复真机前须确认 USB 数据线、供电和手表广播，再核对自动重连及语音就绪。
+
+## 2026-12-22 - 浏览器选表真机复测与语音中继恢复
+
+### 目标与范围
+- 在现有 codex/integrate-velapet-1222 工作树及手表 88f782d 上验证管理端浏览器直连。用户允许短时切换中继，测试后恢复 AI 和语音转写。本轮没有修改产品代码、固件、公共接口或外置 SDK，不构建、不烧录、不提交和推送。
+
+### 决策与修改
+- 仅追加日志。一次性 Windows 诊断和验收辅助脚本留在本地忽略目录 test-results，包括 web-native.ps1、web-native.cjs、web-local.ps1、lab-host.cjs、lab-client.js 和 web-restart-radio.ps1。普通管理端预览保留在本机 18553 端口。临时回环验收页为同一管理端构建提供手动启动、信号及恢复提示，使用完毕后自动退出，不作为常规入口。测试期间不在浏览器存储设备凭据。
+- 本地证据位于 test-results/native-192734，含 screen.log、bleak-only.csv、report.html、report.png 和本轮原生命令快照 diagnose-once.ps1。此快照含测试结束保护条件，仅作命令复核。中继日志位于原产品工作区的 test-results/session-20261222-final。
+
+### 验证
+- scripts/ports.ps1 与 scripts/serial-command.ps1 -Port COMx -Command ble_test 核对唯一 CH340。USB 重新接入后调试端口发生变化，原进程仍使用旧端口，蓝牙已连但 VOICE_RETRY SerialException。板端地址与原中继目标一致，恢复时改用重新枚举的端口。未将地址或设备凭据写入验收记录。
+- test-results/web-native.ps1 首次选表未返回目标，随后独立窗口未操作成功，超时后均恢复中继。改用 test-results/web-local.ps1 本机单页验收。无头 Edge 验证登录准备按钮，用独立模拟验证采样和退出逻辑。19:29:22 用户在单页启动真机测试，19:29:23 原中继断开。用户反馈浏览器找不到兼容设备，未获得浏览器真机样本。电脑操作技能禁止代为处理隐私或安全授权，选表由用户操作。
+- 板端 powered=1 advertising=1 connected=0。执行 ble_test stop 和 ble_test start 均 PASS，广播时限 300 秒。BleakScanner.discover 多次按名称和板端地址未发现目标。依照已有授权运行 web-restart-radio.ps1，Windows 蓝牙 On → Off → On。重启后一轮能发现两条其他设备广播，未找到对应手表。按厂商标记 VP 01 和地址再次复查未发现。尚不能区分固件广播、扫描响应和 Windows 发现问题。
+- 19:32:48 至 19:32:59 以当日板端地址建立独立 BleakClient，匹配 01000000 诊断服务，read_gatt_char 读取 02000000 特征且 use_cached=False。每次等待约 1 秒，共 11 次全部读到 4 字节，值均为 00 00 00 00。平均 75.3 ms，范围 18.4 至 125.1 ms。未写入诊断特征。已断开独立客户端。该结果只证明 Windows 按地址连接和 GATT 读取，不能计入 Web Bluetooth 直连通过。Edge 复查本地报告 11 个数据点，390 像素宽无横向溢出。
+- 19:33:19 MODEL_READY，19:33:27 CONNECTED bytes=20、VOICE_READY、connected=1。19:34:17 VOICE_CAPTURE bytes=66560，19:34:18 VOICE_RESULT board=READY bytes=6。用户确认转写正确并手动发送。19:34:24 板端 request=PASS id=1 kind=4，后端 POST /api/v1/chat 返回 200，19:34:26 source=deepseek，19:34:27 板端 result=PASS id=1 和 DELIVERED source=cloud bytes=69，用户确认表端收到回复。没有记录语音或对话正文。
+
+### 最终状态与风险
+- 蓝牙开启，主程序仍为 88f782d，未改动 Flash。原本机 DeepSeek 后端、蓝牙和语音中继均已恢复，CH340 保持由语音中继占用。19:35:28 同一会话读取 254 次。继续使用语音输入需保持 USB 数据连接。
+- 后续建议硬件线和组员三在中继暂停时以手机扫描器交叉核对主广播包、厂商标记与扫描响应中的完整名称，再验证浏览器选表。现有证据不足以将问题归因于某个单独模块。
+
+## 2026-12-22 - 修正 BLE 广播发现并完成浏览器真机直连
+
+### 目标与范围
+- 在本地集成分支 codex/integrate-velapet-1222 的 db0f56c 工作树排查按地址可连但浏览器找不到手表的问题。修复发现后用真机核对 Web Bluetooth 读取、断连及 AI 和语音恢复。未提交或推送。用户确认硬件，授权备份后只烧主程序，含此前 69497b5 的长按释放修复。
+
+### 决策与修改
+- 硬件线复核 src/services/ble_service.c。固定版本 SDK 的 bf0_sibles_advertising.c 默认返回 GAPM_ADV_MODE_NON_DISC，原固件使用可连接模式但未覆盖发现模式，完整名称仅在扫描响应中。现在显式选择 GAPM_ADV_MODE_GEN_DISC，主广播同时放完整名称 VelaPet-BLE 和原厂商标记，扫描响应列出诊断服务的 128 位 UUID。未修改 SDK、GATT 特征、20 字节聊天协议、广播时长或发射功率。
+- 组员三复核 host/web/apps/admin/src/bluetooth/watchGatt.ts 与 useWatchLink.test.ts，筛选由仅匹配名称改为匹配名称或诊断服务 UUID，仍需有效的 4 字节诊断值。新增 tests/hardware-in-loop/check_ble_discovery.py，补充 host/web/docs/WEB_BLUETOOTH.md。Windows 辅助扫描使用 DeviceWatcher 触发终端发现，AdvertisementWatcher 读取广播，不发起 GATT 连接，不把缓存中的名称当作实时广播。
+- 本轮使用忽略目录 test-results 下的 compare-air.ps1、aep-check.py、web-adv.ps1 及之前的本机临时验收入口。仅处理选表期间的中继切换、扫描与采样证据。普通管理端仍需手动协调中继和浏览器的连接时段。
+
+### 验证
+- scripts/verify-sdk-lock.ps1 -SdkRoot <固定外置 SDK>、scripts/doctor.ps1 通过。VELAPET_GREETING_TEST=1 下 scripts/build.ps1 -Jobs 12 构建通过，保留 SDK 的链接及分区警告。核对目标 sf32lb52-lchspi-ulp_hcpu、AUDIO 与 AUDIO_USING_MANAGER、图像和 20 字节中继配置，以 arm-none-eabi-nm 确认 38 个姿态、12 组皮肤图像、13 段内置音频、问候 PCM 与诊断命令均保留。未更改素材，未播放额外测试音。
+- 在 host/web 执行 pnpm --filter @velapet/admin test，11 项通过。pnpm --filter @velapet/admin build 类型检查与打包通过，保留大分包警告。node test-results/ble-page.cjs 无头 Edge 复核模拟采样、CSV、移动布局、断连与不支持时提示通过。
+- scripts/ports.ps1 与 scripts/serial-command.ps1 -Port COMx -Command ble_test 确认唯一 CH340 和同一手表。test-results/compare-air.ps1 调用 scripts/flash-main-trial.ps1 -Port COMx -Confirm，先备份 8 MiB 主分区，原程序前缀哈希匹配 88f782d。备份 releases/pre-voice-trial-20261222-194319-main-8MiB.bin，SHA256 F9E850BE1C15870C8A192361CCFF41DD35BFCE73FD3D58E9108C86ECF0BF1A75。新程序 releases/watch-ble-discovery-403dcb5e-20261222.bin，7130132 字节，SHA256 403DCB5EC412DFA5511640B893759F0A814D5FC93E516278FB8589FD3431C43E。按 0x12020000 写入并 Verify success，未动引导程序和分区表。启动后 ui_status 为 WAITING，ble_test 为 powered=1 advertising=1 connected=0。
+- test-results/discovery-194249 下记录 Windows 11 普通主动 9 秒与低延迟 8 秒扫描。新旧镜像在这些时段均为附近设备总数 0，新版另一次被动 6 秒也为 0。不能据此推断手表没有广播。开启 Windows 未配对 BLE 终端发现和扩展广播接收后，5 秒收到 28 台附近设备的实时广播。随后普通扫描 5 秒有 26 台，当时手表由中继连接。
+- 真机测试前 19:52:08 释放中继。19:52:14 接收与板端地址一致的实时数据，主广播 Flags=0x1E，名称和厂商标记均匹配，扫描响应有诊断服务 UUID。用户确认电脑能搜到，手机本轮未搜到。19:52:23 浏览器完成首次诊断读取，串口同时为 connected=1，随后 10 次均成功。19:52:33 结束，断开后 advertising=1 connected=0。所有 11 条均为 00 00 00 00，平均 64.1 ms，范围 19.7 至 127.5 ms。证据在 test-results/native-194952 下的 air.log、screen.log、board.log、watch.csv、report.html、report.png。无头 Edge 复核报告 11 点、CSV 链接、390 像素布局。
+- 将现场辅助扫描逻辑整理为 check_ble_discovery.py --windows-discovery，9 组合成数据包逻辑测试通过。已恢复中继后运行 6 秒，只读扫描收到 27 台附近设备且回调无错误，手表已连接不再广播，目标 0、脚本返回 FAIL。该次仅验证接口运行，真机发现依据为中继释放期间的现场记录。
+- 19:52:43 联合中继重新连接，20 字节、VOICE_READY、connected=1。19:53:10 与 19:53:22 两次 VOICE_RESULT board=READY。两次 POST /api/v1/chat 均返回 200，source=deepseek，19:53:16 和 19:53:27 分别回传 81、72 字节，板端均 request=PASS、result=PASS。用户确认转写正确且收到 AI 回复。不保存语音与对话正文。
+
+### 最终状态与风险
+- 保留上述新版主程序。原语音中继占用 CH340，USB 继续供电及传输音频，电脑蓝牙开启。19:55:17 心跳为同一会话读取 319 次。常规管理端预览 18553 返回 200，临时 18555 入口已退出。新一轮直连仍须先释放中继。
+- 电脑真机直连通过。固件、浏览器匹配和 Windows 发现共同作用，未独立证明哪个因素是唯一原因。手机兼容性及长按修复的单独真机验收仍待后续，按新文档在手机专用观察时段核对，不与电脑抢连接。
+
+## 2026-12-22 - 手表实况与 Web 蓝牙、AI 和语音共享验收
+
+### 目标与范围
+- 在 codex/integrate-velapet-1222 工作树 db0f56c 上继续开发本地演示。浏览器直读运动、电源与表宠快照，同一台 Windows 电脑的共享中继负责 AI 对话和本地转写。未改 SDK、正式 Sync v1、云端接口或业务公共头文件，未提交或推送。
+
+### 决策与修改
+- 硬件线复核 project/proj.conf、src/services/watch_telemetry.c 与 .h、live_frame.h、ble_service.c 和 src/diagnostics/asr_capture.c 与 .h。开启 I²C3 和 ADC1，核对 QADSPI 屏、BSP 传感器供电、PA40/39 和 IMU 标识后设置 26 Hz、±2 g 与硬件计步。独立线程约 40 ms 读取加速度，2 秒读取累计计步，10 秒读取经 SDK 校准的 bat1 通道 7，采音期间推迟 ADC。失效样本不冒充有效零值。
+- 手表端复核 src/main.c 的主线程接入。沿用 velapet_motion 模型和 velapet_service_record_steps，首个计步值作基线。UI 线程每秒从唯一业务快照编码，GATT 回调只复制 20 字节缓存。新增 04000000 开头的只读特征，保留 4 字节诊断和原有 AI 信箱。主机测试补充 scripts/test-unit.ps1 和 tests/unit/live_frame_test.c。
+- 组员三复核 host/web/apps/admin/src/bluetooth 下的 liveFrame、watchGatt、useWatchLink 与测试，以及 components/WatchOverview.vue、WatchJoin.vue、pages/BluetoothPage.vue。实况和诊断错开读取，各保留最近 60 条。实况按序号去重，过期、旧固件、无效值与模拟来源分别展示。页面只读诊断与实况，CSV 为诊断采样。使用说明见 host/web/README.md 和 host/web/docs/WEB_BLUETOOTH.md。
+- 后端线复核 host/ble-ai-bridge 下的 current_bridge.py、shared_gatt.py、watch_session.py、web_admin.py、windows_discovery.py、tests 和 README.md，host/local-asr 下的 device_asr.py、voice_session.py、requirements-session.txt，以及 tests/hardware-in-loop/check_ble_discovery.py 和 check_live_watch.py。参考原产品工作树已有联合中继脚本，保留单一 AI 消费者、CH340 音频采集与本地模型，改为 WinRT 显式共享打开后再枚举特征。旧中继实测导致第二客户端被拒绝，Windows 返回 SHARING_VIOLATION。共享预览仅监听回环地址，同源请求只能查询状态、申请短时释放、通知恢复。选表后自动重连，未完成选表时 60 秒后重试。
+- 只在忽略的 test-results 下使用临时脚本和日志。未记录用户语音、聊天正文、地址和凭证到版本库。实况仅限受控开发环境，当前开发服务无设备级身份校验。各线合入前仍须复核新增协议与采样范围。
+
+### 验证
+- scripts/test-unit.ps1 通过核心 5、业务服务 6、运动模型 7 例以及快照向量与边界检查。保持 VELAPET_GREETING_TEST=1，scripts/build.ps1 -Jobs 12 在固定 SiFli-SDK 下完整构建 sf32lb52-lchspi-ulp_hcpu 通过，保留 SDK 链接警告。核对 AUDIO、AUDIO_USING_MANAGER、VELAPET_LEGACY_BLE_RELAY、皮肤与姿态开关，用 arm-none-eabi-nm 核对 38 个姿态、12 组皮肤图像、13 段语音、问候 PCM 与诊断符号。
+- 用户确认供电、跳线、USB 及烧录范围。scripts/ports.ps1 枚举唯一 CH340，scripts/serial-command.ps1 -Port COMx -Command ble_test 核对设备。test-results/flash-live.ps1 调用 scripts/flash-main-trial.ps1 -Port COMx -Confirm。先备份 8388608 字节至 releases/pre-voice-trial-20261222-200722-main-8MiB.bin，SHA256 C80A12B186E3685F70D97FCB085D915A9B16780718A72CE72E3E4B4BCBF0D770，主程序前缀匹配 403DCB5E 版。仅在 0x12020000 写入新版并收到 Verify success。releases/watch-live-107dc42d-20261222.bin 与构建结果均为 7136544 字节，SHA256 107DC42DD422A18F8658ECAA6EC3DCDAADF7A8AA3556C8F83810CDA0D20523E2。未动引导程序和分区表。
+- 启动后 ble_test 为 powered=1 advertising=1 connected=0。live_status 三次返回版本 1、序号 10/12/15、有效标志 7、静止、4331 至 4332 mV、等级 1。串口摘要见 test-results/live-board-200710。实机有界脚本 python tests/hardware-in-loop/check_live_watch.py 在共享中继运行时 6 次读取通过，见 test-results/shared-start-201626/shared.log。
+- host/web 下 pnpm check 类型、23 项测试和两个应用构建通过，保留大分包提示。node test-results/live-page.cjs 与隔离的 dry-share.py、dry-share.cjs 使用无头 Edge 验证图表、暂停恢复、CSV、断线、旧固件、移动布局及同源选表流程。python -m unittest discover -s host/ble-ai-bridge/tests 通过 5 项，host/local-asr/tests 通过 7 项。watch_session.py 与 check_ble_discovery.py 的 --help 可运行。18 个文档相对链接存在，git diff --check 未发现空白错误。
+- 20:18 首次在中继已连接时打开浏览器超时。释放广播并由网页先连接后，中继 20:18:59 重新加入。test-results/browser-live-201744/screen.log 在 20:18:52 至 20:25:41 记录到 355 帧页面观测，包含 8 位序号回绕。20:19:33 板端收到转写，20:19:39 DeepSeek 回复 81 字节并 result=PASS，同期网页持续刷新。用户摆动手表后观测到静止、轻活动、行走和静止，步数从 0 到 9、15、20、25。用户确认状态变化、步数增加、转写与回复正常。
+- 续接时原管理端和后端已停止，重新枚举并读取 ble_test、ui_status 和 live_status，确认同一手表和有效快照，无需再次写入。23:50:22 恢复本机共享管理端与联合中继。test-results/console-resume-235014/shared.log 复测六帧通过，累计 25 步、VBAT 4305 mV、静止、等级 1、经验 0/100。
+- 正式入口复测，23:50:57 主动释放中继，23:51:07 自动恢复 session=2、VOICE_READY、connected=1。23:51:25 转写回执 board=READY，23:51:27 request=PASS，23:51:30 source=deepseek、result=PASS、DELIVERED source=cloud，84 字节。用户确认网页同时持续刷新。证据见 test-results/session-console/voice-relay.log。23:53:52 页面 HTTP 200、共享状态 online、后端 ok 且鉴权开启。
+
+### 最终状态与风险
+- 当前运行 107DC42D 主程序，电脑蓝牙开启，唯一 CH340 交由语音中继占用。共享管理端 http://127.0.0.1:18555/bluetooth 与 AI 后端保留运行。首连或重新授权可能短暂中断聊天与转写，稳定后已验证并行运行。仅本机当前会话，关闭服务或重启后需按文档启动。
+- 本轮仅 USB 供电，无电池。实测 VBAT 不换算电池百分比。当前步数是开机累计，摆动触发计数不能证明行走精度。后续需验证已知步数、静止误计、日切与持久化、实际升级变化和接入真实电池后的电量标定。
+
+## 2026-12-23 - 汇合手表试烧、桌面语音与 Web 蓝牙实况
+
+### 目标与范围
+- 在独立分支 codex/watch-voice-1223 上整合组员二、组员四、昨日手表试烧以及共享中继与 Web 实况。项目负责人授权同一份 PR，评审由负责人安排，满足仓库评审要求后才可合入 main。保留原硬件与试烧工作树。
+
+### 决策与修改
+- git fetch --no-tags origin main member-2/pose-rgb565-fix、gh pr view 8 核对 main 为 9ea30f9，PR #8 最终源提交为 071aa33。相比试烧时的 990398f，新增声库交接文档与日志。8fd1e5c 在主线基础上合并 db0f56c，保留双方的日志、固定音库链接与历史提交。e41f957 合并组员二的 239ce95，保留其前置声明位置，消除 Git 自动合并后出现的重复声明。src/ui/ui_chat.c 与 239ce95 内容一致。
+- 用 git merge-base --is-ancestor 验证 e57bf06、763e7e9、24600bb、9970091、40e0515、239ce95、9ea30f9、5fc9724、9c86ffc、88f782d、69497b5、db0f56c 均已纳入。保留短写重试、尾块补齐、排空等待、单次气泡定时器清理及长按松手保护。固定 SDK 的 middleware/audio/include/audio_server.h 同时声明 audio_open 和 audio_open2。核查 audio_manager/audio_server.c，普通播放可自动路由，板载扬声器由 pcm_playback_run 显式指定 AUDIO_DEVICE_SPEAKER。更新 docs/pet-voice.md 和 docs/watch-voice-trial-2026-12-22.md，区分 8 KiB 播放写缓存和 16 KiB 诊断写缓存。
+- f7616a4 按清单核对并纳入昨日 37 个改动文件和追加日志。包括 project/proj.conf、src/main.c、src/diagnostics、src/services、host/ble-ai-bridge、host/local-asr、host/web、测试脚本与文档，详见上一条。硬件线复核 ADC、IMU、GATT 和音频，手表端复核手势及快照，Web 线复核页面、协议和访问范围，后端线复核中继与桌面语音对接。当前默认配置保留已验收的 20 字节实验中继，不与正式 Sync v1 同时启用。
+
+### 验证
+- scripts/verify-sdk-lock.ps1 -SdkRoot <外置 SDK>、scripts/doctor.ps1 和 scripts/build.ps1 -Jobs 12 通过，目标 sf32lb52-lchspi-ulp_hcpu。默认镜像 7079860 字节，SHA256 38AFB8F40F7133913B7018812B296295A8663E254032AE0D487D7DAD577351B6，无问候试验命令。python tests/hardware-in-loop/prepare_greeting.py <验收包> 六条校验通过，VELAPET_GREETING_TEST=1 构建 7136544 字节，SHA256 689A4ED90E16EDC359CE05026504CE868A89E8FB0EAF5A78B63202BAB415BFD4。逐字节对比昨日 107DC42D 镜像，仅偏移 0x97F9F 的编译日期由 22 日变为 23 日。两次检查固件符号均有 38 个姿态、12 组皮肤、13 个内置语音及 audio_open2、共享中继和快照诊断。
+- scripts/test-unit.ps1 通过 5/6/7 例与快照向量测试，scripts/test-ai-mailbox.ps1 三种模式通过。node scripts/test-frame-durations.js 57 项、node scripts/test-talk-audio.js 46 项通过。按试播文档用 gcc 编译并执行 tests/unit/test_pcm_playback.c 通过。将当前手势回调放入昨日的主机模拟环境，gcc -std=c99 test-results/gesture.c -o test-results/gesture.exe 后运行，长按松手、单击与双击回归通过。
+- host/web 下 pnpm install --offline --frozen-lockfile --ignore-scripts 和 pnpm check 通过，23 项测试与双端构建成功，保留大分包提示。python -m unittest discover -s host/ble-ai-bridge/tests 5 项、host/local-asr/tests 7 项、scripts/test-ai-backend.ps1 40 项通过，保留 Starlette 弃用提示。文档相对链接及 git diff --check 通过。新增内容检查未发现实际蓝牙地址、凭证或本机配置，测试仅使用全零占位地址。
+
+### 最终状态与风险
+- 本轮只做源码汇合、构建和主机测试，未烧录、未开串口或中断中继。69497b5 长按松手待真机复测。动态 TTS 下发、真实行走精度和电池电量标定未验收。固件、音库验收包、环境和本机日志未加入版本库。合并前等待负责人组织跨线评审。

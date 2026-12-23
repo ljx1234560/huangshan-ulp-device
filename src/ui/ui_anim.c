@@ -93,7 +93,7 @@ static void fade_ready_cb(lv_anim_t *a)
 /* ---------------- 姿态帧分支：帧组就绪时部位动优先于整图变换 ---------------- */
 
 /* 各动作统一回退时长（ms）：皮肤无节奏表（ui_pose_durations 返回 NULL）时
- * 使用。呼吸 12 帧亚像素渐变 3s 周期均摊 250ms；跳舞/开心/欢呼与节奏表
+ * 使用。呼吸 12 帧整像素渐变+屏息节奏 3s 周期均摊 250ms；跳舞/开心/欢呼与节奏表
  * 总量一致。注意：ms 是帧停留时间而非切换频率——呼吸若按高频切换会变成
  * 整图抖动（11-29 真机教训）；缓入缓出的逐帧节奏见 ui_pose_frame.c 的
  * g_durations。 */
@@ -102,7 +102,7 @@ static uint16_t pose_frame_ms(ui_pose_action_t action)
     switch (action)
     {
     case UI_POSE_DANCE:
-        return 60U; /* 12 帧 x 60ms x 3 圈 ~= 2.16s（节奏表 80/40 均摊 60） */
+        return 70U; /* 12 帧 x 70ms 均摊 840ms/圈 x 3 圈 ~= 2.52s（节奏表 80/60 均摊） */
     case UI_POSE_HAPPY:
         return 150U; /* 2 帧 x 150ms x 2 轮 = 0.6s，与整图版节奏一致 */
     case UI_POSE_CHEER:
@@ -236,7 +236,7 @@ void ui_anim_dance(lv_obj_t *obj)
     }
     lv_anim_del(obj, NULL);
     ui_frame_seq_stop(obj);
-    if (pose_play(obj, UI_POSE_DANCE, 3, pose_done_restart_breathe)) /* 12 帧 720ms/圈 x 3 ~= 2.16s */
+    if (pose_play(obj, UI_POSE_DANCE, 3, pose_done_restart_breathe)) /* 12 帧 840ms/圈 x 3 ~= 2.52s */
     {
         return;
     }
@@ -386,7 +386,7 @@ void ui_anim_stop(lv_obj_t *obj)
 #endif
 }
 
-/* ---------------- 单击/双击判别器 ---------------- */
+/* ---------------- 单击/双击/长按判别器 ---------------- */
 
 typedef struct
 {
@@ -395,6 +395,8 @@ typedef struct
     lv_timer_t *pending;
     void (*single_cb)(lv_obj_t *obj);
     void (*double_cb)(lv_obj_t *obj);
+    void (*long_cb)(lv_obj_t *obj); /* LV_EVENT_LONG_PRESSED；NULL = 不处理 */
+    uint8_t long_fired;             /* 本次按压长按已触发（LONG_PRESSED 可重复） */
 } tap_ctx_t;
 
 static void tap_pending_cb(lv_timer_t *timer)
@@ -427,6 +429,12 @@ static void tap_clicked_cb(lv_event_t *e)
     tap_ctx_t *ctx = (tap_ctx_t *)lv_event_get_user_data(e);
     uint32_t now = lv_tick_get();
 
+    /* LVGL v8 also sends CLICKED when a long press is released. */
+    if (ctx->long_fired)
+    {
+        return;
+    }
+
     if (ctx->last_tick != 0U && (now - ctx->last_tick) < TAP_WINDOW_MS)
     {
         if (ctx->pending != NULL)
@@ -452,9 +460,38 @@ static void tap_clicked_cb(lv_event_t *e)
     }
 }
 
+/* 新按压开始：复位长按触发标志（LV_EVENT_PRESSED）。 */
+static void tap_pressed_cb(lv_event_t *e)
+{
+    tap_ctx_t *ctx = (tap_ctx_t *)lv_event_get_user_data(e);
+
+    ctx->long_fired = 0U;
+}
+
+/* 同一次按压只响应一次长按；松手时由 tap_clicked_cb 忽略这次点击。 */
+static void tap_long_cb(lv_event_t *e)
+{
+    tap_ctx_t *ctx = (tap_ctx_t *)lv_event_get_user_data(e);
+
+    if (ctx->long_fired != 0U || ctx->long_cb == NULL)
+    {
+        return;
+    }
+    /* 长按不应再触发挂起的单击 */
+    if (ctx->pending != NULL)
+    {
+        lv_timer_del(ctx->pending);
+        ctx->pending = NULL;
+    }
+    ctx->last_tick = 0U;
+    ctx->long_fired = 1U;
+    ctx->long_cb(ctx->obj);
+}
+
 void ui_anim_bind_tap(lv_obj_t *obj,
                       void (*single_cb)(lv_obj_t *obj),
-                      void (*double_cb)(lv_obj_t *obj))
+                      void (*double_cb)(lv_obj_t *obj),
+                      void (*long_cb)(lv_obj_t *obj))
 {
     tap_ctx_t *ctx;
 
@@ -472,6 +509,10 @@ void ui_anim_bind_tap(lv_obj_t *obj,
     ctx->pending = NULL;
     ctx->single_cb = single_cb;
     ctx->double_cb = double_cb;
+    ctx->long_cb = long_cb;
+    ctx->long_fired = 0U;
     lv_obj_add_event_cb(obj, tap_clicked_cb, LV_EVENT_CLICKED, ctx);
+    lv_obj_add_event_cb(obj, tap_pressed_cb, LV_EVENT_PRESSED, ctx);
+    lv_obj_add_event_cb(obj, tap_long_cb, LV_EVENT_LONG_PRESSED, ctx);
     lv_obj_add_event_cb(obj, tap_delete_cb, LV_EVENT_DELETE, ctx);
 }

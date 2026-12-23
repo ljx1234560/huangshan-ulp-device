@@ -7,6 +7,8 @@ This keeps the source JPEGs intact and avoids SiFli's RAW-to-EZIP path.
 from pathlib import Path
 from PIL import Image
 
+from normalize_bg import normalize_rgb565
+
 
 ROOT = Path(__file__).resolve().parent.parent
 SKINS = ROOT / "assets" / "skins"
@@ -65,6 +67,9 @@ extern const lv_img_dsc_t ui_skin_img_thumb[UI_SKIN_IMG_COUNT];
         for skin_id in IDS:
             path = SKINS / f"{kind if kind == 'thumb' else 'skin'}_{skin_id}.jpg"
             data = rgb565_bytes(path, size)
+            # 背景归一化（主图显示位与姿态帧同位 y 50..226；thumb 同内容等比映射）：
+            # 主图必须与姿态帧一致，否则"主图复用帧"（breathe_1）与姿态帧背景不同。
+            data = normalize_rgb565(data, size[0], size[1], skin_id)
             name = f"skin_{kind}_{skin_id}_rgb565"
             lines.append(f"static const uint8_t {name}[] = {{\n{c_bytes(data)}\n}};\n")
     for kind in SIZES:

@@ -1,7 +1,12 @@
 #include "ui_internal.h"
 
+#include "ui_audio.h"
+#include "ui_talk.h"
+
 #include <stdio.h>
 #include <string.h>
+
+#define BUBBLE_SHOW_MS 3200U /* 气泡停留时长（覆盖文本阅读，语音异步收尾） */
 
 static lv_obj_t *s_name;
 static lv_obj_t *s_level;
@@ -11,6 +16,73 @@ static lv_obj_t *s_today_chip;
 static lv_obj_t *s_steps_chip;
 static lv_obj_t *s_checkin_chip;
 static lv_obj_t *s_pet_avatar;
+static lv_obj_t *s_bubble;            /* 宠物台词气泡（hero 顶部浮层） */
+static lv_timer_t *s_bubble_timer;
+
+/* ---------------- 台词气泡 ---------------- */
+
+static void bubble_opa_exec_cb(void *var, int32_t v)
+{
+    lv_obj_set_style_opa((lv_obj_t *)var, (lv_opa_t)v, 0);
+}
+
+static void bubble_hide_timer_cb(lv_timer_t *timer)
+{
+    lv_anim_t a;
+
+    /* LVGL deletes this one-shot timer after the callback returns. */
+    if (timer == s_bubble_timer)
+        s_bubble_timer = NULL;
+    if (s_bubble == NULL)
+    {
+        return;
+    }
+    /* 淡出 200ms 后隐藏（模式同 ui_anim_fade_in 的 opa 动画） */
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, s_bubble);
+    lv_anim_set_values(&a, LV_OPA_COVER, LV_OPA_0);
+    lv_anim_set_time(&a, 200);
+    lv_anim_set_exec_cb(&a, bubble_opa_exec_cb);
+    lv_anim_start(&a);
+}
+
+static void bubble_show(const char *text)
+{
+    if (s_bubble == NULL)
+    {
+        return;
+    }
+    lv_anim_del(s_bubble, NULL); /* 打断进行中的淡出 */
+    lv_obj_set_style_opa(s_bubble, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(s_bubble, LV_OBJ_FLAG_HIDDEN);
+    lv_label_set_text(lv_obj_get_child(s_bubble, 0), text);
+    if (s_bubble_timer == NULL)
+    {
+        s_bubble_timer = lv_timer_create(bubble_hide_timer_cb,
+                                         BUBBLE_SHOW_MS, NULL);
+        if (s_bubble_timer != NULL)
+            lv_timer_set_repeat_count(s_bubble_timer, 1);
+    }
+    else
+    {
+        lv_timer_reset(s_bubble_timer);
+    }
+}
+
+/* ---------------- 点击场景：动作 + 粒子 + 文字 + 语音联动 ---------------- */
+
+/* 触发一句预设组合（ui_talk 取句 -> 气泡 + 语音；动作/粒子由各场景回调自定）。 */
+static void pet_talk(ui_talk_scene_t scene)
+{
+    const ui_talk_line_t *line = ui_talk_next(scene);
+
+    if (line == NULL)
+    {
+        return;
+    }
+    bubble_show(line->text);
+    ui_audio_play(line->voice); /* 异步播放，文字/动作立即生效 */
+}
 
 static void task_cb(lv_event_t *e)
 {
@@ -67,12 +139,23 @@ static void pet_single_cb(lv_obj_t *obj)
     cx = (ac.x1 + ac.x2) / 2 - ap.x1;
     cy = ac.y1 - ap.y1 + 8;
     ui_particles_burst(lv_obj_get_parent(obj), cx, cy);
+    pet_talk(UI_TALK_SCENE_TAP);
 }
 
 static void pet_double_cb(lv_obj_t *obj)
 {
     ui_note_event("PET_TAP2");
     ui_anim_dance(obj);
+    pet_talk(UI_TALK_SCENE_DANCE);
+}
+
+/* 长按：欢呼 + 星星雨 + 鼓励台词（第三点击场景）。 */
+static void pet_long_cb(lv_obj_t *obj)
+{
+    ui_note_event("PET_LONG");
+    ui_anim_cheer(obj);
+    ui_particles_rain(lv_obj_get_parent(obj));
+    pet_talk(UI_TALK_SCENE_CHEER);
 }
 
 static const char *skin_display_name(const char *skin)
@@ -114,10 +197,35 @@ void ui_home_create(void)
     }
     lv_obj_center(s_pet_avatar);
     lv_obj_center(stage);
-    /* A1/A2：单击开心跳、双击跳舞；A4：待机呼吸。 */
+    /* A1/A2/A3：单击开心、双击跳舞、长按欢呼；A4：待机呼吸。 */
     enable_event_bubble(stage);
-    ui_anim_bind_tap(stage, pet_single_cb, pet_double_cb);
+    ui_anim_bind_tap(stage, pet_single_cb, pet_double_cb, pet_long_cb);
     ui_anim_enter_stage(s_pet_avatar);
+
+    /* 台词气泡：hero 顶部浮层（不参与布局、不挡舞台点击）。 */
+    s_bubble = lv_obj_create(hero);
+    lv_obj_remove_style_all(s_bubble);
+    lv_obj_set_size(s_bubble, LV_PCT(88), LV_SIZE_CONTENT);
+    lv_obj_align(s_bubble, LV_ALIGN_TOP_MID, 0, 2);
+    lv_obj_set_style_bg_color(s_bubble, theme->card_color, 0);
+    lv_obj_set_style_bg_opa(s_bubble, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(s_bubble, 12, 0);
+    lv_obj_set_style_pad_all(s_bubble, 6, 0);
+    lv_obj_set_style_border_color(s_bubble, theme->accent_color, 0);
+    lv_obj_set_style_border_width(s_bubble, 1, 0);
+    lv_obj_set_style_shadow_width(s_bubble, 12, 0);
+    lv_obj_set_style_shadow_opa(s_bubble, LV_OPA_30, 0);
+    lv_obj_clear_flag(s_bubble, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_bubble, LV_OBJ_FLAG_HIDDEN);
+    {
+        lv_obj_t *bl = lv_label_create(s_bubble);
+        lv_label_set_text(bl, "");
+        lv_obj_set_style_text_font(bl, ui_font_body(), 0);
+        lv_obj_set_style_text_color(bl, theme->text_color, 0);
+        lv_obj_set_width(bl, LV_PCT(100));
+        lv_label_set_long_mode(bl, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_align(bl, LV_TEXT_ALIGN_CENTER, 0);
+    }
 
     lv_obj_t *info = lv_obj_create(g_ui_root);
     lv_obj_remove_style_all(info);
@@ -209,6 +317,11 @@ void ui_home_refresh(void)
 void ui_home_on_destroy(void)
 {
     ui_anim_stop(s_pet_avatar);
+    if (s_bubble_timer != NULL)
+    {
+        lv_timer_del(s_bubble_timer);
+        s_bubble_timer = NULL;
+    }
     s_name = NULL;
     s_level = NULL;
     s_exp_text = NULL;
@@ -217,4 +330,5 @@ void ui_home_on_destroy(void)
     s_steps_chip = NULL;
     s_checkin_chip = NULL;
     s_pet_avatar = NULL;
+    s_bubble = NULL;
 }

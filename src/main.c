@@ -8,6 +8,7 @@
 #include "ble_service.h"
 #include "velapet_ai_chat.h"
 #include "velapet_ui.h"
+#include "watch_telemetry.h"
 
 int main(void)
 {
@@ -27,6 +28,7 @@ int main(void)
     }
     rt_kprintf("[ui-test] init=PASS resolution=390x450\n");
 
+    vp_live_start();
     result = velapet_ble_init();
     if (result != RT_EOK)
     {
@@ -41,11 +43,15 @@ int main(void)
     while (1)
     {
         uint32_t delay_ms = lv_task_handler();
+        if (vp_live_pump())
+        {
+            velapet_ui_refresh_all();
+        }
 
         if (delay_ms < 1U)
         {
             delay_ms = 1U;
         }
-        rt_thread_mdelay(delay_ms);
+        rt_thread_mdelay(delay_ms > 100U ? 100U : delay_ms);
     }
 }

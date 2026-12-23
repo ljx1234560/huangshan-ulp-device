@@ -1,4 +1,5 @@
 #include "ble_service.h"
+#include "watch_telemetry.h"
 #if defined(VELAPET_AI_BLE_CHAT) && !defined(VELAPET_UI_AI_MOCK)
 #include "vp_ble_chat_gatt.h"
 #endif
@@ -26,6 +27,8 @@ enum velapet_ble_attribute
     VELAPET_AI_CHARACTERISTIC,
     VELAPET_AI_CHARACTERISTIC_VALUE,
 #endif
+    VELAPET_LIVE_CHARACTERISTIC,
+    VELAPET_LIVE_CHARACTERISTIC_VALUE,
     VELAPET_BLE_ATTRIBUTE_COUNT
 };
 
@@ -40,6 +43,9 @@ enum velapet_ble_attribute
         0x56, 0x65, 0x6c, 0x61, 0x50, 0x65, 0x74, 0x00,                         \
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02                          \
     }
+
+#define VELAPET_LIVE_UUID \
+    {0x56, 0x65, 0x6c, 0x61, 0x50, 0x65, 0x74, 0, 0, 0, 0, 0, 0, 0, 0, 4}
 
 #define SERIAL_UUID_16(value)                                                     \
     {                                                                            \
@@ -97,6 +103,15 @@ BLE_GATT_SERVICE_DEFINE_128(g_velapet_attribute_database)
                                     BLE_GATT_VALUE_PERM_RI_ENABLE,
                                 AI_FRAME_BYTES),
 #endif
+    BLE_GATT_CHAR_DECLARE(VELAPET_LIVE_CHARACTERISTIC,
+                          SERIAL_UUID_16_CHARACTERISTIC,
+                          BLE_GATT_PERM_READ_ENABLE),
+    BLE_GATT_CHAR_VALUE_DECLARE(VELAPET_LIVE_CHARACTERISTIC_VALUE,
+                                VELAPET_LIVE_UUID,
+                                BLE_GATT_PERM_READ_ENABLE,
+                                BLE_GATT_VALUE_PERM_UUID_128 |
+                                    BLE_GATT_VALUE_PERM_RI_ENABLE,
+                                VP_LIVE_BYTES),
 };
 
 typedef struct
@@ -182,6 +197,13 @@ static uint8_t *velapet_ble_get_value(uint8_t connection,
 {
     (void)connection;
     *length = 0U;
+    if (index == VELAPET_LIVE_CHARACTERISTIC_VALUE)
+    {
+        static uint8_t response[VP_LIVE_BYTES];
+        vp_live_read(response);
+        *length = sizeof(response);
+        return response;
+    }
     if (index == VELAPET_BLE_CHARACTERISTIC_VALUE)
     {
         *length = sizeof(g_ble_state.value);
@@ -438,30 +460,41 @@ static uint8_t velapet_ble_start_advertising(void)
         parameters.config.is_auto_restart = 1U;
         parameters.evt_handler = velapet_ble_advertising_event;
 
-        /* Follow the SDK peripheral example exactly: keep real advertising data
-           in the primary packet and return the complete name in the response. */
-        parameters.rsp_data.completed_name =
+        /* The SDK defaults to GAPM_ADV_MODE_NON_DISC even in connectable mode.
+           Keep Flags, complete name and manufacturer data in the primary ADV
+           (3 + 13 + 7 bytes), so discovery does not depend on an active scan. */
+        parameters.adv_data.disc_mode = GAPM_ADV_MODE_GEN_DISC;
+        parameters.adv_data.completed_name =
             rt_malloc(sizeof(sibles_adv_type_name_t) + name_length);
         parameters.adv_data.manufacturer_data =
             rt_malloc(sizeof(sibles_adv_type_manufacturer_data_t) +
                       sizeof(manufacturer_payload));
-        if (parameters.rsp_data.completed_name == RT_NULL ||
-                parameters.adv_data.manufacturer_data == RT_NULL)
+        /* The diagnostic service is common to all builds. Other services
+           depend on the selected relay, so advertise a partial UUID list. */
+        parameters.rsp_data.incompleted_uuid =
+            rt_malloc(sizeof(sibles_adv_type_srv_uuid_t) + sizeof(sibles_adv_uuid_t));
+        if (parameters.adv_data.completed_name == RT_NULL ||
+                parameters.adv_data.manufacturer_data == RT_NULL ||
+                parameters.rsp_data.incompleted_uuid == RT_NULL)
         {
-            if (parameters.rsp_data.completed_name != RT_NULL)
+            if (parameters.adv_data.completed_name != RT_NULL)
             {
-                rt_free(parameters.rsp_data.completed_name);
+                rt_free(parameters.adv_data.completed_name);
             }
             if (parameters.adv_data.manufacturer_data != RT_NULL)
             {
                 rt_free(parameters.adv_data.manufacturer_data);
             }
+            if (parameters.rsp_data.incompleted_uuid != RT_NULL)
+            {
+                rt_free(parameters.rsp_data.incompleted_uuid);
+            }
             rt_kprintf("[ble-test] advertising=FAIL reason=NO_MEMORY\n");
             return 1U;
         }
 
-        parameters.rsp_data.completed_name->name_len = (uint8_t)name_length;
-        rt_memcpy(parameters.rsp_data.completed_name->name,
+        parameters.adv_data.completed_name->name_len = (uint8_t)name_length;
+        rt_memcpy(parameters.adv_data.completed_name->name,
                   VELAPET_BLE_DEVICE_NAME,
                   name_length);
         parameters.adv_data.manufacturer_data->company_id = SIG_SIFLI_COMPANY_ID;
@@ -470,10 +503,15 @@ static uint8_t velapet_ble_start_advertising(void)
         rt_memcpy(parameters.adv_data.manufacturer_data->additional_data,
                   manufacturer_payload,
                   sizeof(manufacturer_payload));
+        parameters.rsp_data.incompleted_uuid->count = 1U;
+        parameters.rsp_data.incompleted_uuid->uuid_list[0].uuid_len = ATT_UUID_128_LEN;
+        rt_memcpy(parameters.rsp_data.incompleted_uuid->uuid_list[0].uuid.uuid_128,
+                  g_velapet_service_uuid, sizeof(g_velapet_service_uuid));
 
         result = sibles_advertising_init(g_velapet_advertising_context, &parameters);
-        rt_free(parameters.rsp_data.completed_name);
+        rt_free(parameters.adv_data.completed_name);
         rt_free(parameters.adv_data.manufacturer_data);
+        rt_free(parameters.rsp_data.incompleted_uuid);
         if (result != SIBLES_ADV_NO_ERR)
         {
             g_ble_state.last_adv_status = result;

@@ -1,4 +1,35 @@
-> 2026-12-15 集成说明：以下为历史中继及快照记录。默认固件只提供诊断通道。current_bridge.py 需要 CONFIG_VELAPET_LEGACY_BLE_RELAY，BLE Sync v1 使用 CONFIG_VELAPET_AI_BLE_CHAT 和 Web 中继。两者不能混用。
+# Windows 共享中继
+
+2026-12-22 集成固件启用 `CONFIG_VELAPET_LEGACY_BLE_RELAY`，保留 4 字节诊断、20 字节 AI 信箱并新增 20 字节实况特征。共享中继使用同一台 Windows 电脑的同一蓝牙适配器。浏览器直接读实况，只有中继向 AI 信箱写入消息和转写。音频采集仍需 USB。未验证不同主机同时连接。
+
+## 启动
+
+已运行共享管理端时，直接按[网页操作说明](../web/docs/WEB_BLUETOOTH.md)使用。首次部署时从产品仓库根目录执行以下步骤。
+
+1. 用 `./scripts/ports.ps1` 确认唯一板卡。中继尚未占用调试串口时，用 `./scripts/serial-command.ps1 -Port COMx -Command ble_test` 核对当日手表、设备地址和广播。再执行 `./scripts/serial-command.ps1 -Port COMx -Command live_status` 观察版本、有效标志和序号。将已确认的地址、串口名、已缓存 faster-whisper base 模型的目录分别赋予当前进程的 `VELAPET_SCAN_ADDRESS`、`VP_VOICE_PORT`、`VP_MODEL_ROOT`。不要提交这些值。结束旧独占中继后再运行共享中继。
+2. 按[产品后端说明](../ai-backend/README.md)在独立的后端环境启动 `python host/ai-backend/run.py`。下方示例用回环端口 8000，按实际端口修改。设备凭证通过进程环境变量 `VELAPET_DEVICE_TOKEN` 注入中继，并与后端允许的 `VELAPET_DEVICE_TOKENS` 匹配。模型密钥只在后端。
+3. 在 Windows Python 隔离环境安装 `python -m pip install -r host/local-asr/requirements-session.txt`。使用已安装前端依赖的项目，执行以下命令。省略 `--admin-port` 时只运行中继。
+
+```powershell
+pnpm --dir host/web --filter @velapet/admin build
+if ($LASTEXITCODE) { throw 'Admin build failed' }
+$control = Join-Path 'test-results' ('shared-' + (Get-Date -Format yyyyMMdd-HHmmss))
+New-Item -ItemType Directory -Path $control | Out-Null
+New-Item -ItemType File -Path (Join-Path $control 'live') | Out-Null
+python host/ble-ai-bridge/watch_session.py --address $env:VELAPET_SCAN_ADDRESS --voice-port $env:VP_VOICE_PORT --model-root $env:VP_MODEL_ROOT --control $control --port 8000 --admin-port 18555
+```
+
+4. 等待 `CONNECTED` 和 `VOICE_READY`。打开[本机共享管理端](http://127.0.0.1:18555/bluetooth)。点「临时开启广播」只在中继空闲时生效，5 秒内未被处理的请求失效。浏览器选表后中继自动重新加入，不需要重启模型或后端。控制目录中有 `live` 时发送给后端，缺少该文件时仅返回固定测试文本。要结束运行可在同一目录新建空文件 `stop`。共享预览跟随中继进程退出。该页面用于本机演示，不代理完整 Web 后台 API。
+
+## 实机复核
+
+先用 `python -m unittest discover -s host/ble-ai-bridge/tests` 和 `python -m unittest discover -s host/local-asr/tests` 检查共享模式、页面控制和语音传输。在已连接中继时，从另一终端运行 `python tests/hardware-in-loop/check_live_watch.py`，需要同一 `VELAPET_SCAN_ADDRESS`。该测试仅从实时特征读 6 次，不触发对话。浏览器直连与说话回传仍需分别实测。
+
+[shared_gatt.py](shared_gatt.py) 在枚举特征前显式以 `SHARED_READ_AND_WRITE` 打开目标服务。发现 `SHARING_VIOLATION` 时先排查旧中继，避免两个 AI 消费者同时处理一个信箱。使用手表按键激活转写时，接收线程持续监听 CH340，BLE 轮询任务依次处理语音和聊天信箱。后台只记录状态、来源和字节数。未提供设备级身份认证，请限受控开发环境使用。
+
+## 历史记录
+
+以下是早期镜像的测试流程，不适用于上述共享联调。BLE Sync v1 使用另一套配置与中继。
 
 # VelaPet BLE AI bridge: Windows quick connection
 

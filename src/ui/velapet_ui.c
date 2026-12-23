@@ -34,6 +34,7 @@ int velapet_ui_init(void)
 
     snap = velapet_service_snapshot();
     ui_apply_theme_by_skin((snap != NULL) ? snap->current_skin : NULL);
+    ui_audio_init(); /* 语音播放线程（现场展示：点击/对话语音回复） */
     ui_router_show_home();
 
     rt_kprintf("[ui] init=PASS skin=%s level=%u\n",
