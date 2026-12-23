@@ -197,3 +197,8 @@ CHAT_RESULT 为 {"request_id":42,"source":"cloud","error_code":0,"reply":"你好
 Windows 保留最近 4 条请求摘要及回复帧，相同 session/sequence、相同 payload 重发缓存结果，避免再次调用模型。相同键但 payload 不同则拒绝。设备对结果 NACK 时按 sequence/index 重发原片，每片最多重传三次。连接结束清空缓存。跨重连没有自动重试聊天请求。
 
 手表 GATT 聊天适配已接到原信箱，主机测试覆盖默认 MTU、乱序、NACK、重连和请求编号校验。打开 VELAPET_AI_BLE_CHAT 后注册聊天服务。此实验服务只宣告 ai_chat_v1，仍需在 SF32LB52 上验证构建和实际连接。Windows 固定回复探针及验收步骤见 [联调说明](../../../docs/watch-ble-lab.md)。
+
+
+## 13. 动态语音回复扩展 ai_audio_v1
+
+[动态语音回复线协议](BLE_AUDIO_REPLY_V1.md)规定了可选能力、PCM 帧格式、回执和最新请求打断语义。实现及真机验证另行交付。
