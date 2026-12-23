@@ -7,6 +7,9 @@ src = Glob('*.c') + Glob('app/*.c') + Glob('ui/*.c') + \
 
 paths = [cwd, os.path.join(cwd, 'app'), os.path.join(cwd, 'ui'),
          os.path.join(cwd, 'ui', 'assets'), os.path.join(cwd, 'services')]
+if os.environ.get('VELAPET_GREETING_TEST') == '1':
+    src += [os.path.join(cwd, '..', 'tests', 'hardware-in-loop', 'greeting_test.c')]
+    paths.append(os.path.join(cwd, '..', 'assets', 'generated'))
 if GetDepend('VELAPET_AI_BLE_CHAT'):
     protocol_dir = os.path.join(cwd, '..', 'host', 'web', 'firmware', 'sf32lb52-sync')
     src += Glob(os.path.join(protocol_dir, 'velapet_sync_protocol.c'))

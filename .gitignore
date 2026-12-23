@@ -15,6 +15,10 @@ assets/generated/*
 !assets/generated/.gitkeep
 test-results/
 releases/*.bin
+releases/*.bin.part[01]
+tests/hardware-in-loop/greeting_test.o
+host/web/server/build/
+host/web/tools/ble-bridge/build/
 releases/*.elf
 releases/*.hex
 releases/*.map

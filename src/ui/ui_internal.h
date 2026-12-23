@@ -5,8 +5,10 @@
 #include "velapet_ui.h"
 #include "velapet_service.h"
 #include "ui_anim.h"
+#include "ui_audio.h"
 #include "ui_particles.h"
 #include "ui_skin_image.h"
+#include "ui_talk.h"
 
 typedef enum
 {

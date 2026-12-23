@@ -1221,3 +1221,28 @@ Confirm the user's apparent phone connection to the official BLE Peripheral cont
 ## 2026-12-22 - 固定回复验收包交接
 
 - 在 `docs/pet-voice.md` 登记六条固定回复的发布附件和试播步骤。核对公开附件可见、SHA-256 与本地一致。板端试播待现场确认。
+
+## 2026-12-22 - 本地合并展示主页与桌面语音、检查 Web 和试播伏伏
+
+### 目标与范围
+- 在独立工作树 codex/integrate-velapet-1222 合并本轮队员交付，保留原硬件工作区和 main。用户确认供电、跳线、USB、扬声器，授权两轮先备份后仅写主分区、各播放一次问候、恢复中继和本地提交。未推送或发布。
+
+### 决策与修改
+- git fetch --no-tags origin、git ls-remote --heads origin 和 gh pr list/view 核对分支与分叉库 PR。origin/main 为 430ecbf，Web 分支 166d62f、862c942、49820ea 和组员四 24f22e4 已在主线。git merge --ff-only origin/member-2/pose-rgb565-fix 到 40e0515，包含 9970091。git fetch origin refs/pull/8/head:refs/remotes/origin/pr/8，git merge --no-ff --no-commit origin/pr/8 后本地提交 5fc9724，合入 990398f 的桌面朗读与 PCM 导出。PR #1 的桌面工具已于上轮提取，旧 PR 与主线冲突，未重复合入。历史备份及姿态试验分支保留。
+- 9c86ffc 修正 src/ui/ui_audio.*、ui_chat.c、ui_home.c，新增 src/services/pcm_playback.*、tests/unit/test_pcm_playback.c 和 tests/hardware-in-loop 下准备脚本及试播命令。同步 src/SConscript、tools/stub、.gitignore 和 docs/watch-voice-trial-2026-12-22.md。请组员二复核手势、字幕计时与聊天，硬件线复核播放服务，组员四复核桌面导出。88f782d 单独在 project/proj.conf 启用 20 字节开发中继，不作为默认发布配置。
+- SDK 实际由 audio_server.h 提供类型，删除无效 audio_types.h 引用，补 add_system_line 和 add_bubble 的前置声明。处理短写、排空超时、连点和气泡一次性定时器失效。保留 11/15 音量。线上模型文本没有对应手表实时语音合成，仅完全离线预设分支有聊天播音。
+
+### 验证
+- scripts/verify-sdk-lock.ps1 -SdkRoot <外置 SDK>、scripts/doctor.ps1、scripts/test-unit.ps1（5/6/7）、scripts/test-ai-mailbox.ps1（三种模式）通过。沙箱内工具链报 WinError 623，授权后可用。node scripts/test-frame-durations.js 57 项、node scripts/test-talk-audio.js 46 项通过。首轮编译发现前述头文件和声明错误，修复后完整构建通过。PCM 主机测试修正桩重置时钟的问题后通过，覆盖短写、零写超时、中断、对齐与关闭失败。
+- Web 隔离环境按锁文件执行 pnpm install --frozen-lockfile --ignore-scripts 和 pnpm check，通过类型检查、共享库 2 项、API 6 项和双端构建，保留分包过大警告。两个页面应用没有自带测试。server 与 tools/ble-bridge 分别执行 python -m pytest tests，97 和 25 项通过。无头 Edge 用本机 pages.cjs 及 real-pages.cjs 分别验证 Mock 与 Real，用户 7 页、管理 5 页均能登录后加载。Real 使用临时 SQLite 种子数据，登录前会话查询返回 401，登录及后续 33 个请求为 200。未验证真机运动同步、PostgreSQL 或付费生图。导出按钮未绑定，部分转化及成长历史仍静态，未见商品或订单路由。
+- scripts/test-ai-backend.ps1 40 项通过，保留 Starlette 弃用提示。按 docs/pet-voice.md 校验 Kokoro 模型并执行 python host/ai-backend/tools/desktop_smoke.py 及 --voice，两次通过，系统播放入口被测试桩拦截。用 tests/hardware-in-loop/prepare_greeting.py 核对来源仓库 36tar/huangshan-ulp-device 发布 pet-voice-acceptance-v0.1.0，六条 PCM 和 WAV 一致。VELAPET_GREETING_TEST=1 下 scripts/build.ps1 -Jobs 12，保留 SDK 链接警告。两轮均确认 AUDIO、AUDIO_USING_MANAGER、图像、中继配置及镜像内 38 个姿态、12 个皮肤数组、13 段内置语音和原始问候。
+- 在原会话释放串口后，scripts/ports.ps1、scripts/serial-command.ps1 -Port COMx -Command ble_test、scripts/flash-main-trial.ps1 -Port COMx -Confirm。首轮备份 releases/pre-voice-trial-20261222-164600-main-8MiB.bin 的 SHA256 为 2E3B60AF28487B02B1AAD148EEBDA7DB993EDC83041BA06DEAAD42B511F99990，程序匹配 e57bf06。首版 7129868 字节，SHA256 2BF7C55845F0D27D81AD7392FC0C88D77F1A70D1C65695B95C8147B9CC9C7DF7，Verify success。help、ui_status、greeting_test 核对，用户确认整句清晰、无杂音截断、音量合适。首版写入 56412 字节，drained=0 close=0，未通过缓存排空检查。恢复 BLE 和语音后再经用户授权复测。
+- 锁定 SDK 的音频服务每次只取整块 1600 字节，修正版增加 1188 字节静音。第二轮备份 releases/pre-voice-trial-20261222-165354-main-8MiB.bin 的 SHA256 为 48B39FC97ACD35C36A67B33C8C69C272FEA3EA8FE6065B36821C0AA914DAE495，逐字节匹配首版程序。
+- 第二轮在 0x12020000 写入并校验成功，未动引导程序和分区表。88f782d 对应 releases/watch-voice-88f782d-20261222.bin，7130068 字节，SHA256 DB5E07E8B0FBF5AAE138A35AE6A6DA7558E6AB49F3824B4790934E48850CAA71。greeting_test 回执 MANUAL_CONFIRM bytes=56412 padding=1188 drained=1 close=0，音频关闭。用户确认第二次问候同样完整清晰、无杂音、音量合适。
+- 16:58:27 本机中继重连，session=1，20 字节、connected=1、VOICE_READY。最初 ui_status WAITING taps=0，随后有真实导航、签到和 PET_TAP1、PET_TAP2、PET_LONG 事件。用户确认三种手势动作与声音对应、字幕同步、连点正常、音量合适。17:00:50 PET_LONG 后一秒出现 PET_TAP1，clip=7 在 56000 字节时被打断，不能仅凭日志区分用户另点与松手误触。
+- 锁定 SDK 的 lv_indev.c 在长按松手后仍发 CLICKED。在本机 test-results/check-hold.c 用提取的回调模拟按下、长按、释放，复现 LONG SINGLE。69497b5 修正 src/ui/ui_anim.c 和 ui_anim.h，已处理长按时忽略本次松手点击。gcc -std=c99 test-results/check-gestures.c -o test-results/check-gestures.exe 并执行，模拟长按释放、单击、双击通过。帧与语音脚本、完整构建及镜像资源复核均通过。候选镜像 7130076 字节，SHA256 C6D2DB74AB9959A0CD1480C346713D35D27F5EC6E3D93294403DAE3127753159。
+
+### 最终状态与风险
+- 保留用户已验收的 88f782d 主程序，另存长按修复候选镜像 releases/watch-voice-69497b5-20261222.bin。候选未烧录，长按释放后不再误触的真机确认待下一轮。真实画面与听感按用户反馈记录，不能推断所有皮肤或连续压力场景均通过。
+- 电脑蓝牙开启，CH340 由联合语音中继占用，回环后端和中继保持运行。在原产品工作区的 test-results/session-20261222-final 下查看 voice-relay.log、voice-backend.log，创建 stop 文件可结束本机服务。17:02:30 同一会话读取 502 次。新版已核对 BLE 和语音握手，尚未在此版重复云端请求或完整语音转写。测语音时保持 USB 连接，点语音后检查转写，手动发送，复核后端来源与板端回执。
+- Web 复核细节见 docs/web-review-2026-12-22.md。正式版 Web 同步、运营导出与商品功能待组员三、四评审。编译和验证过程未更改外置 SDK。
