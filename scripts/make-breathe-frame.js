@@ -192,6 +192,24 @@ function petBBox(img)
     const d = img.bitmap.data;
     const W = img.bitmap.width;
     const H = img.bitmap.height;
+    /* 背景参考色 = 四角 8x8 均值。主图背景已由 make-skin-main.py 拉平为
+     * 纯色（default=F7EBDE），通用距离判定替代旧"黄色角色"硬编码
+     * （旧判定 R>190&&G>150&&B<140 对紫色星云猫失效，真机换装 12-28 教训）。 */
+    let sr = 0, sg = 0, sb = 0, sn = 0;
+    const corners = [[0, 0], [W - 8, 0], [0, H - 8], [W - 8, H - 8]];
+    for (let ci = 0; ci < corners.length; ci++)
+    {
+        const cx0 = corners[ci][0], cy0 = corners[ci][1];
+        for (let y = cy0; y < cy0 + 8; y++)
+        {
+            for (let x = cx0; x < cx0 + 8; x++)
+            {
+                const p = (y * W + x) * 4;
+                sr += d[p]; sg += d[p + 1]; sb += d[p + 2]; sn++;
+            }
+        }
+    }
+    const BR = sr / sn, BG = sg / sn, BB = sb / sn;
     let minX = W, minY = H, maxX = -1, maxY = -1;
     for (let y = 0; y < H; y++)
     {
@@ -199,7 +217,9 @@ function petBBox(img)
         {
             const p = (y * W + x) * 4;
             const R = d[p], G = d[p + 1], B = d[p + 2];
-            if (R > 190 && G > 150 && B < 140 && (R - B) > 80)
+            const dist = Math.sqrt((R - BR) * (R - BR) + (G - BG) * (G - BG) +
+                                   (B - BB) * (B - BB));
+            if (dist > 50)
             {
                 if (x < minX) minX = x;
                 if (x > maxX) maxX = x;
@@ -215,16 +235,19 @@ function petBBox(img)
     return { minX, minY, maxX, maxY };
 }
 
-/* 在副本上生成上移 dy 的帧：掩码内主体位移，掩码外零改动。
+/* 在副本上生成位移帧：掩码内主体位移 (dx 右移, dy 上移)，掩码外零改动。
  * dy 支持半像素（0.5 步进）：垂直双线性插值 dst=(1-f)·src(y+n)+f·src(y+n+1)。
  * 注意（12-15 重影教训）：半像素 = 上下两行 50% 混合，卡通描边会重影，
  * 常规序列只用整数 dy；插值能力保留仅作实验用途。
- * 每（帧, 像素）独立取自主图，避免多次位移的误差累积。 */
-async function makeShiftFrame(mainImg, mask, dy, outPath)
+ * 每（帧, 像素）独立取自主图，避免多次位移的误差累积。
+ * dx 支持（12-28 换装 spin 帧）：正=内容右移（取左侧源像素），整数。 */
+async function makeShiftFrame(mainImg, mask, dy, outPath, dx)
 {
     const img = mainImg.clone();
     const W = img.bitmap.width;
     const H = img.bitmap.height;
+    const dxInt = (typeof dx === 'number' && Number.isFinite(dx)) ?
+                  Math.round(dx) : 0;
 
     const whole = Math.floor(dy);
     const frac = dy - whole;
@@ -234,7 +257,7 @@ async function makeShiftFrame(mainImg, mask, dy, outPath)
         process.exit(1);
     }
 
-    /* 掩码位移：全帧垂直双线性位移值按主体掩码混合——掩码内只有宠物动，
+    /* 掩码位移：全帧位移值按主体掩码混合——掩码内只有宠物动，
      * 掩码外（背景/装饰/雪地）逐像素保持主图原样，零漂移。 */
     const d = img.bitmap.data;
     for (let y = 0; y < H; y++)
@@ -242,8 +265,9 @@ async function makeShiftFrame(mainImg, mask, dy, outPath)
         for (let x = 0; x < W; x++)
         {
             const p = (y * W + x) * 4;
-            const a = (Math.min(y + whole, H - 1) * W + x) * 4;
-            const b = (Math.min(y + whole + 1, H - 1) * W + x) * 4;
+            const sx = Math.max(0, Math.min(x - dxInt, W - 1));
+            const a = (Math.min(y + whole, H - 1) * W + sx) * 4;
+            const b = (Math.min(y + whole + 1, H - 1) * W + sx) * 4;
             const mv = mask[y * W + x];
             if (mv <= 0)
             {
@@ -287,15 +311,19 @@ async function main()
 
     if (dyArg !== undefined)
     {
-        /* 单帧模式（兼容旧用法） */
+        /* 单帧模式（兼容旧用法）：node make-breathe-frame.js <skin> <dy> [dx] [out] */
         const dy = parseInt(dyArg, 10);
         if (!Number.isInteger(dy) || dy <= 0)
         {
             console.error('FAIL: dy 必须为正整数');
             process.exit(1);
         }
-        const outPath = path.join(REPO, 'assets', 'poses', skin, 'breathe_2.jpg');
-        await makeShiftFrame(mainImg, mask, dy, outPath);
+        const dxArg = process.argv[4];
+        const dx = dxArg !== undefined ? parseInt(dxArg, 10) : 0;
+        const outPath = process.argv[5] !== undefined
+            ? path.resolve(REPO, process.argv[5])
+            : path.join(REPO, 'assets', 'poses', skin, 'breathe_2.jpg');
+        await makeShiftFrame(mainImg, mask, dy, outPath, dx);
         return;
     }
 
