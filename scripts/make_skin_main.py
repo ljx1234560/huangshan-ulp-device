@@ -50,18 +50,47 @@ def mode_bg(im, w, h):
     return (rs / n, gs / n, bs / n)
 
 
-def clean_bg(im, w, h, target):
-    """按距离分支重写背景（原地返回新图）。"""
+def clean_bg(im, w, h, target, gradient=None):
+    """按距离分支重写背景（原地返回新图）。
+
+    target: 纯色 (r,g,b)；gradient=(顶色, 底色) 时改为按行垂直渐变，
+    公式与 normalize_bg.py christmas 配置逐位一致（888 域浮点）：
+      t = (50 + y * 176 / (h-1)) / 449   # 帧内容映射到页面 y 50..226 / 450
+      target(y) = c1 + (c2 - c1) * t
+    """
     bg = mode_bg(im, w, h)
-    print(f"bg_mode = ({bg[0]:.0f},{bg[1]:.0f},{bg[2]:.0f}) -> target {target}")
+
+    if gradient is not None:
+        c1 = tuple(int(v) for v in gradient[0].split(",")) \
+            if isinstance(gradient[0], str) else tuple(gradient[0])
+        c2 = tuple(int(v) for v in gradient[1].split(",")) \
+            if isinstance(gradient[1], str) else tuple(gradient[1])
+        page_h, y0, span = 450, 50, 176
+
+        def tgt(y):
+            t = (y0 + y * span / (h - 1)) / (page_h - 1)
+            return (c1[0] + (c2[0] - c1[0]) * t,
+                    c1[1] + (c2[1] - c1[1]) * t,
+                    c1[2] + (c2[2] - c1[2]) * t)
+        tr, tg, tb = tgt(0)
+        tr2, tg2, tb2 = tgt(h - 1)
+        print(f"bg_mode = ({bg[0]:.0f},{bg[1]:.0f},{bg[2]:.0f}) -> "
+              f"vgrad ({tr:.0f},{tg:.0f},{tb:.0f})..({tr2:.0f},{tg2:.0f},{tb2:.0f})")
+    else:
+        def tgt(y):
+            return target
+        print(f"bg_mode = ({bg[0]:.0f},{bg[1]:.0f},{bg[2]:.0f}) -> target {target}")
+
     px = im.load()
     flat = 0; shadow = 0; blend = 0
     for y in range(h):
+        row = tgt(y)
+        tr, tg, tb = int(row[0]), int(row[1]), int(row[2])
         for x in range(w):
             r, g, b = px[x, y]
             d = ((r - bg[0]) ** 2 + (g - bg[1]) ** 2 + (b - bg[2]) ** 2) ** 0.5
             if d <= T1:
-                px[x, y] = target; flat += 1
+                px[x, y] = (tr, tg, tb); flat += 1
                 continue
             if d > T2:
                 continue
@@ -73,13 +102,12 @@ def clean_bg(im, w, h, target):
                 lum = (0.299 * r + 0.587 * g + 0.114 * b) / \
                       (0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2])
                 lum = max(lum, 0.35)
-                px[x, y] = (int(target[0] * lum), int(target[1] * lum),
-                            int(target[2] * lum))
+                px[x, y] = (int(tr * lum), int(tg * lum), int(tb * lum))
                 shadow += 1
                 continue
-            px[x, y] = (int(target[0] * (1 - t) + r * t),
-                        int(target[1] * (1 - t) + g * t),
-                        int(target[2] * (1 - t) + b * t))
+            px[x, y] = (int(tr * (1 - t) + r * t),
+                        int(tg * (1 - t) + g * t),
+                        int(tb * (1 - t) + b * t))
             blend += 1
     total = w * h
     print(f"flat={100*flat/total:.1f}% shadow={100*shadow/total:.1f}% "
@@ -91,12 +119,16 @@ def main():
     ap.add_argument("--src", required=True)
     ap.add_argument("--skin", required=True)
     ap.add_argument("--bg", default="247,235,222")
+    ap.add_argument("--bg-gradient", default=None,
+                    help="垂直渐变 顶色:底色，如 198,211,231:255,247,247（christmas）；"
+                         "设置后覆盖 --bg，公式与 normalize_bg.py 逐位一致")
     args = ap.parse_args()
 
     target = tuple(int(v) for v in args.bg.split(","))
+    gradient = tuple(args.bg_gradient.split(":")) if args.bg_gradient else None
     im = Image.open(args.src).convert("RGB")
     w, h = im.size
-    clean_bg(im, w, h, target)
+    clean_bg(im, w, h, target, gradient)
 
     main_path = os.path.join("assets", "skins", f"skin_{args.skin}.jpg")
     im.resize((220, 176), Image.LANCZOS).save(main_path, quality=92)

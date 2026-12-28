@@ -21,18 +21,28 @@ def main():
     ap.add_argument("--action", required=True)
     ap.add_argument("--map", required=True, help="源名=帧号,逗号分隔")
     ap.add_argument("--bg", default="247,235,222")
+    ap.add_argument("--bg-gradient", default=None,
+                    help="垂直渐变 顶色:底色（christmas）；设置后覆盖 --bg")
     args = ap.parse_args()
 
     target = tuple(int(v) for v in args.bg.split(","))
+    gradient = tuple(args.bg_gradient.split(":")) if args.bg_gradient else None
     out_dir = os.path.join("assets", "poses", args.skin)
     os.makedirs(out_dir, exist_ok=True)
 
     for pair in args.map.split(","):
         src_name, n = pair.split("=")
-        src = os.path.join(args.dir, f"{src_name}.png")
+        src = None
+        for ext in (".png", ".jpg", ".jpeg"):
+            cand = os.path.join(args.dir, src_name + ext)
+            if os.path.exists(cand):
+                src = cand
+                break
+        if src is None:
+            raise SystemExit(f"FAIL: 源图不存在 {src_name}.* in {args.dir}")
         im = Image.open(src).convert("RGB")
         w, h = im.size
-        clean_bg(im, w, h, target)
+        clean_bg(im, w, h, target, gradient)
         out = os.path.join(out_dir, f"{args.action}_{int(n)}.jpg")
         im.resize((220, 176), Image.LANCZOS).save(out, quality=92)
         print(f"OK: {out}")
